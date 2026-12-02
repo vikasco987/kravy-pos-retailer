@@ -318,7 +318,7 @@ const InlineRateEdit = ({ item, updateRate, taxActive, perProductEnabled, global
 };
 
 
-const MenuItemCard = React.memo(({ m, items, addToCart, reduceFromCart, expiryTrackingEnabled, sym, hideImage = false, isWideRow = false, invSettings }: {
+const MenuItemCard = React.memo(({ m, items, addToCart, reduceFromCart, expiryTrackingEnabled, sym, hideImage = false, isWideRow = false, invSettings, showFoodType = false }: {
   m: MenuItem,
   items: BillItem[],
   addToCart: (item: MenuItem) => void,
@@ -327,7 +327,8 @@ const MenuItemCard = React.memo(({ m, items, addToCart, reduceFromCart, expiryTr
   sym?: string,
   hideImage?: boolean,
   isWideRow?: boolean,
-  invSettings?: any
+  invSettings?: any,
+  showFoodType?: boolean
 }) => {
   const isVirtual = (m as any).isVirtualGroup;
   const groupedIds = isVirtual ? ((m as any).groupedItems || []).map((g: any) => g.id) : [m.id];
@@ -375,9 +376,11 @@ const MenuItemCard = React.memo(({ m, items, addToCart, reduceFromCart, expiryTr
           {/* Center Details */}
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 mb-0.5">
-              <div className={`w-3.5 h-3.5 border-[1.5px] rounded-sm flex items-center justify-center shrink-0 ${m.isVeg && !m.name.includes("(NV)") && !m.name.toLowerCase().includes("egg") ? "border-green-600" : (m.isEgg || m.name.toLowerCase().includes("egg") || m.name.includes("(E)")) ? "border-amber-500" : "border-red-600"}`}>
-                <div className={`w-1.5 h-1.5 rounded-full ${m.isVeg && !m.name.includes("(NV)") && !m.name.toLowerCase().includes("egg") ? "bg-green-600" : (m.isEgg || m.name.toLowerCase().includes("egg") || m.name.includes("(E)")) ? "bg-amber-500" : "bg-red-600"}`} />
-              </div>
+              {showFoodType && (
+                <div className={`w-3.5 h-3.5 border-[1.5px] rounded-sm flex items-center justify-center shrink-0 ${m.isVeg && !m.name.includes("(NV)") && !m.name.toLowerCase().includes("egg") ? "border-green-600" : (m.isEgg || m.name.toLowerCase().includes("egg") || m.name.includes("(E)")) ? "border-amber-500" : "border-red-600"}`}>
+                  <div className={`w-1.5 h-1.5 rounded-full ${m.isVeg && !m.name.includes("(NV)") && !m.name.toLowerCase().includes("egg") ? "bg-green-600" : (m.isEgg || m.name.toLowerCase().includes("egg") || m.name.includes("(E)")) ? "bg-amber-500" : "bg-red-600"}`} />
+                </div>
+              )}
               <p className={`text-xs md:text-sm font-black truncate transition-colors
                 ${totalQtyInCart > 0 ? "text-[var(--kravy-brand)]" : "text-[var(--kravy-text-primary)] group-hover:text-[var(--kravy-brand)]"}`}>
                 {m.name.replace(/\s?\((V|NV|R)\)/gi, "").trim()}
@@ -463,9 +466,11 @@ const MenuItemCard = React.memo(({ m, items, addToCart, reduceFromCart, expiryTr
 
       <div className="p-1.5 min-[330px]:p-2 md:p-3 flex flex-col gap-0.5 min-[330px]:gap-1 flex-shrink-0">
         <div className="flex items-center justify-between gap-1">
-          <div className={`w-3.5 h-3.5 min-[330px]:w-4 min-[330px]:h-4 md:w-[14px] md:h-[14px] border-[1.5px] rounded-sm flex items-center justify-center shrink-0 ${m.isVeg && !m.name.includes("(NV)") && !m.name.toLowerCase().includes("egg") ? "border-green-600" : (m.isEgg || m.name.toLowerCase().includes("egg") || m.name.includes("(E)")) ? "border-amber-500" : "border-red-600"}`}>
-            <div className={`w-1.5 h-1.5 min-[330px]:w-2 min-[330px]:h-2 md:w-[6px] md:h-[6px] rounded-full ${m.isVeg && !m.name.includes("(NV)") && !m.name.toLowerCase().includes("egg") ? "bg-green-600" : (m.isEgg || m.name.toLowerCase().includes("egg") || m.name.includes("(E)")) ? "bg-amber-500" : "bg-red-600"}`} />
-          </div>
+          {showFoodType && (
+            <div className={`w-3.5 h-3.5 min-[330px]:w-4 min-[330px]:h-4 md:w-[14px] md:h-[14px] border-[1.5px] rounded-sm flex items-center justify-center shrink-0 ${m.isVeg && !m.name.includes("(NV)") && !m.name.toLowerCase().includes("egg") ? "border-green-600" : (m.isEgg || m.name.toLowerCase().includes("egg") || m.name.includes("(E)")) ? "border-amber-500" : "border-red-600"}`}>
+              <div className={`w-1.5 h-1.5 min-[330px]:w-2 min-[330px]:h-2 md:w-[6px] md:h-[6px] rounded-full ${m.isVeg && !m.name.includes("(NV)") && !m.name.toLowerCase().includes("egg") ? "bg-green-600" : (m.isEgg || m.name.toLowerCase().includes("egg") || m.name.includes("(E)")) ? "bg-amber-500" : "bg-red-600"}`} />
+            </div>
+          )}
           {stockInfo && (
             <span className={`text-[8px] min-[330px]:text-[9px] font-bold px-1.5 py-0.2 rounded-md truncate max-w-[120px] ${stockInfo.badgeClass}`}>
               {stockInfo.label}
@@ -4711,7 +4716,7 @@ export default function CheckoutClient() {
                               </h3>
                               <div className={rawLayout === 'image-wide-classic' ? "grid grid-cols-1 gap-2 mb-6" : "grid grid-cols-2 min-[330px]:grid-cols-3 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-5 gap-1.5 min-[330px]:gap-2 sm:gap-3 mb-6"}>
                                 {catItems.map(m => (
-                                  <MenuItemCard key={m.id} m={m} items={items} addToCart={addToCart} reduceFromCart={reduceFromCart} expiryTrackingEnabled={business?.expiryTrackingEnabled} sym={sym} hideImage={rawLayout === 'text-grid-side' || rawLayout === 'text-grid-classic'} isWideRow={rawLayout === 'image-wide-classic'} invSettings={invSettings} />
+                                  <MenuItemCard key={m.id} m={m} items={items} addToCart={addToCart} reduceFromCart={reduceFromCart} expiryTrackingEnabled={business?.expiryTrackingEnabled} sym={sym} hideImage={rawLayout === 'text-grid-side' || rawLayout === 'text-grid-classic'} isWideRow={rawLayout === 'image-wide-classic'} invSettings={invSettings} showFoodType={businessMode.id === "food"} />
                                 ))}
                                 {canEdit && <QuickAddCard cat={catObj} onClick={async () => { setQuickAddCat(catObj); toast.info(`Quick add to ${catName}`); }} />}
                               </div>
@@ -4788,7 +4793,7 @@ export default function CheckoutClient() {
                         <div className="space-y-6">
                           <div className={rawLayout === 'image-wide-classic' ? "grid grid-cols-1 gap-2" : "grid grid-cols-2 min-[330px]:grid-cols-3 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-5 gap-1.5 min-[330px]:gap-2 sm:gap-3"}>
                             {filteredMenuItems.map((m) => (
-                              <MenuItemCard key={m.id} m={m} items={items} addToCart={addToCart} reduceFromCart={reduceFromCart} expiryTrackingEnabled={business?.expiryTrackingEnabled} sym={sym} hideImage={rawLayout === 'text-grid-side' || rawLayout === 'text-grid-classic'} isWideRow={rawLayout === 'image-wide-classic'} invSettings={invSettings} />
+                              <MenuItemCard key={m.id} m={m} items={items} addToCart={addToCart} reduceFromCart={reduceFromCart} expiryTrackingEnabled={business?.expiryTrackingEnabled} sym={sym} hideImage={rawLayout === 'text-grid-side' || rawLayout === 'text-grid-classic'} isWideRow={rawLayout === 'image-wide-classic'} invSettings={invSettings} showFoodType={businessMode.id === "food"} />
                             ))}
                             {!searchQuery && activeCategory !== "All" && (() => {
                               const fallbackCat = categoriesList.find(c => c.name.toLowerCase() === activeCategory.toLowerCase()) || { id: "", name: activeCategory };
