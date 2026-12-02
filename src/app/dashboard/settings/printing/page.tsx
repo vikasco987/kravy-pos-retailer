@@ -652,7 +652,7 @@ export default function PrintingSettings() {
                             <h2 className="text-xs sm:text-sm font-black uppercase tracking-[0.2em] sm:tracking-[0.3em] text-slate-400">Header & Business Info</h2>
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-4">
-                            <SettingToggle icon={ImageIcon} label="Business Logo" sKey="showLogo" desc="Your business logo" color="bg-blue-500" />
+                            <SettingToggle icon={ImageIcon} label="Business Logo" sKey="showLogo" desc="Your restaurant logo" color="bg-blue-500" />
                             <SettingToggle icon={Type} label="Tagline" sKey="showTagline" desc="Catchy business slogan" color="bg-indigo-500" />
                             <SettingToggle icon={Phone} label="Contact Info" sKey="showContact" desc="Phone numbers & WhatsApp" color="bg-emerald-500" />
                             <SettingToggle icon={MapPin} label="Address" sKey="showAddress" desc="Full store address" color="bg-rose-500" />
@@ -747,6 +747,8 @@ export default function PrintingSettings() {
                             <SettingToggle icon={FileText} label="Taxable Amount" sKey="showTaxableAmt" desc="Amount liable for tax" color="bg-cyan-500" />
                             <SettingToggle icon={Receipt} label="Total GST" sKey="showTotalTax" desc="Sum of CGST+SGST" color="bg-blue-500" />
                             <SettingToggle icon={Receipt} label="Per Product GST" sKey="showPerProductGST" desc="Show GST rate below each item" color="bg-indigo-600" />
+                            <SettingToggle icon={Tag} label="Item Tax Status (With/Without Tax)" sKey="showItemTaxStatus" desc="Show 'With Tax' or 'Without Tax' label under each item" color="bg-violet-600" />
+                            <SettingToggle icon={FileText} label="Item HSN Code" sKey="showItemHsn" desc="Print HSN code on bill if item has HSN code" color="bg-emerald-600" />
                             <SettingToggle icon={Percent} label="Tax Breakup Table" sKey="showTaxBreakup" desc="Detailed GST Rate table at bottom" color="bg-cyan-600" />
                             <SettingToggle icon={MapPin} label="Delivery Fee" sKey="showDeliveryCharges" desc="Shipping/Delivery line" color="bg-indigo-500" />
                             <SettingToggle icon={Hash} label="Packaging" sKey="showPackagingCharges" desc="Container/Packing line" color="bg-violet-500" />
@@ -1201,7 +1203,7 @@ export default function PrintingSettings() {
                                         {[
                                             { id: "balanced", label: "Balanced Standard", desc: "Default layout" },
                                             { id: "compact", label: "Compact POS", desc: "Dense & paper-saving" },
-                                            { id: "bold", label: "High Contrast", desc: "High readability" },
+                                            { id: "bold", label: "Restaurant Bold", desc: "High readability" },
                                             { id: "minimal", label: "Minimal Cafe", desc: "Clean modern design" }
                                         ].map((preset) => (
                                             <button

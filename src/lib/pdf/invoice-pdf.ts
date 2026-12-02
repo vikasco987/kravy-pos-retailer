@@ -38,7 +38,9 @@ export async function generateManualInvoicePDF(data: any) {
   const sgst = isDelhi ? totalTax / 2 : 0;
   const igst = !isDelhi ? totalTax : 0;
 
-  const formatRS = (val: number) => `Rs ${val.toFixed(2)}`;
+  const rawSym = data.currencySymbol || "Rs.";
+  const sym = rawSym === "₹" ? "Rs." : rawSym;
+  const formatRS = (val: number) => `${sym} ${val.toFixed(2)}`;
 
   /* ---------- TOP BRANDING BAR (HEADER) ---------- */
   const headerHeight = 110;
@@ -211,7 +213,7 @@ export async function generateManualInvoicePDF(data: any) {
     let itemName = String(item.name || "N/A");
     if (item.discountValue && item.discountValue > 0) {
         if (item.discountType === "PERCENTAGE") itemName += ` (-${item.discountValue}%)`;
-        else itemName += ` (-₹${item.discountValue})`;
+        else itemName += ` (-${sym}${item.discountValue})`;
     }
 
     page.drawText(String(index + 1), { x: 55, y: itemY, size: 10, font });

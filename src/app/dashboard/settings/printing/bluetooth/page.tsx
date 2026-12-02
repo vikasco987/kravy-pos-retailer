@@ -52,6 +52,8 @@ export default function BluetoothPrintingSettingsPage() {
             const savedBt = profile?.btPrintSettings || profile?.printSettings?.bluetooth || {};
             const merged = {
                 ...DEFAULT_BT_PRINT_SETTINGS,
+                phonePrefixType: profile?.phonePrefixType || "TEXT",
+                secondaryPhone: profile?.printSettings?.secondaryPhone || "",
                 ...savedBt
             };
             setSettings(merged);
@@ -134,6 +136,8 @@ export default function BluetoothPrintingSettingsPage() {
                     id: profile?.id,
                     upi: trimmedUpi || null,
                     upiQrEnabled: settings.showUpiQr !== false,
+                    phonePrefixType: settings.phonePrefixType || business?.phonePrefixType || "TEXT",
+                    greetingMessage: settings.customGreetingMessage || business?.greetingMessage || "Thank You 🙏 Visit Again!",
                     printSettings: updatedPrintSettings,
                     btPrintSettings: settings
                 })
@@ -633,7 +637,7 @@ export default function BluetoothPrintingSettingsPage() {
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <SettingToggle icon={ImageIcon} label="Store Logo" sKey="showLogo" desc="Print monochrome thermal logo" color="bg-blue-600" />
-                                    <SettingToggle icon={Type} label="Business Name" sKey="showBusinessName" desc="Business/Shop title" color="bg-blue-600" />
+                                    <SettingToggle icon={Type} label="Business Name" sKey="showBusinessName" desc="Restaurant/Shop title" color="bg-blue-600" />
                                     <SettingToggle icon={MessageSquare} label="Tagline" sKey="showTagline" desc="Sub-heading or slogan" color="bg-blue-600" />
                                     <SettingToggle icon={MapPin} label="Full Address" sKey="showAddress" desc="City, state, and pin code" color="bg-blue-600" />
                                     <SettingToggle icon={Phone} label="Contact Phone" sKey="showContact" desc="Store contact phone number" color="bg-blue-600" />
@@ -641,6 +645,71 @@ export default function BluetoothPrintingSettingsPage() {
                                     <SettingToggle icon={FileText} label="FSSAI Number" sKey="showFSSAI" desc="Food safety license ID" color="bg-blue-600" />
                                     <SettingToggle icon={FileText} label="TAX INVOICE / Header Title" sKey="showBillTypeHeader" desc="Show 'TAX INVOICE' / 'SALES RECEIPT' title" color="bg-blue-600" />
                                 </div>
+
+                                {settings.showContact !== false && (
+                                    <div className="p-4 rounded-2xl bg-blue-500/5 border border-blue-500/20 space-y-4 mt-3">
+                                        <div className="space-y-2">
+                                            <div className="flex items-center gap-2">
+                                                <Phone size={15} className="text-blue-600" />
+                                                <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white">
+                                                    Phone Prefix Style
+                                                </label>
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        kravy.click();
+                                                        setSettings(prev => ({ ...prev, phonePrefixType: "TEXT" }));
+                                                        setBusiness((prev: any) => ({ ...prev, phonePrefixType: "TEXT" }));
+                                                    }}
+                                                    className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border text-center ${
+                                                        (settings.phonePrefixType || "TEXT").toUpperCase() === "TEXT"
+                                                        ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                                                        : "bg-white dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:bg-slate-50"
+                                                    }`}
+                                                >
+                                                    Text (Mob: )
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        kravy.click();
+                                                        setSettings(prev => ({ ...prev, phonePrefixType: "SYMBOL" }));
+                                                        setBusiness((prev: any) => ({ ...prev, phonePrefixType: "SYMBOL" }));
+                                                    }}
+                                                    className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border text-center ${
+                                                        (settings.phonePrefixType || "TEXT").toUpperCase() === "SYMBOL"
+                                                        ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                                                        : "bg-white dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:bg-slate-50"
+                                                    }`}
+                                                >
+                                                    Symbol (📞 )
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-2 pt-3 border-t border-blue-500/10">
+                                            <div className="flex items-center gap-2">
+                                                <Phone size={15} className="text-blue-600" />
+                                                <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white">
+                                                    Secondary Phone Number
+                                                </label>
+                                            </div>
+                                            <input
+                                                type="text"
+                                                placeholder="e.g. 9876543210 (Optional)"
+                                                value={settings.secondaryPhone || ""}
+                                                onChange={(e) => {
+                                                    const val = e.target.value;
+                                                    setSettings(prev => ({ ...prev, secondaryPhone: val }));
+                                                }}
+                                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition-all placeholder:text-slate-400"
+                                            />
+                                            <p className="text-[10px] text-slate-400">Prints below the main contact phone number</p>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
 
                             {/* Order & Customer Details */}
@@ -686,11 +755,13 @@ export default function BluetoothPrintingSettingsPage() {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <SettingToggle icon={Type} label="Food Type / Suffix" sKey="showFoodTypeSuffix" desc="Veg/Non-Veg tag" color="bg-purple-600" />
                                     <SettingToggle icon={Type} label="Variants & Modifiers" sKey="showVariants" desc="Portion size / addons" color="bg-purple-600" />
+                                    <SettingToggle icon={Percent} label="Item Tax Status (With/Without Tax)" sKey="showItemTaxStatus" desc="Show 'With Tax' or 'Without Tax' label under each item" color="bg-purple-600" />
+                                    <SettingToggle icon={Hash} label="Item HSN Code" sKey="showItemHsn" desc="Print HSN code on bill if item has HSN code" color="bg-purple-600" />
                                     <SettingToggle icon={Percent} label="Subtotal" sKey="showSubtotal" desc="Sum of item amounts" color="bg-purple-600" />
                                     <SettingToggle icon={Percent} label="Discount" sKey="showDiscount" desc="Applied coupon / flat off" color="bg-purple-600" />
                                     <SettingToggle icon={Percent} label="Delivery Charge" sKey="showDeliveryCharge" desc="Home delivery fee" color="bg-purple-600" />
                                     <SettingToggle icon={Percent} label="Packaging Charge" sKey="showPackagingCharge" desc="Takeaway packing fee" color="bg-purple-600" />
-                                    <SettingToggle icon={Percent} label="Service Charge" sKey="showServiceCharge" desc="Service charge configured for your business" color="bg-purple-600" />
+                                    <SettingToggle icon={Percent} label="Service Charge" sKey="showServiceCharge" desc="Restaurant service charge" color="bg-purple-600" />
                                     <SettingToggle icon={Percent} label="GST Tax Breakup" sKey="showTaxBreakup" desc="CGST, SGST, IGST breakdown" color="bg-purple-600" />
                                     <SettingToggle icon={Zap} label="Grand Total (Highlight)" sKey="showGrandTotal" desc="Bold final amount" color="bg-purple-600" />
                                     <SettingToggle icon={Type} label="Amount in Words" sKey="showAmountInWords" desc="Spelled out rupees" color="bg-purple-600" />
@@ -1008,7 +1079,7 @@ export default function BluetoothPrintingSettingsPage() {
                                             </span>
                                             {settings.paperWidth === "80mm" && <Check size={16} className="text-blue-600" />}
                                         </div>
-                                        <p className="text-[11px] text-slate-400">Wider receipt format for businesses & counters.</p>
+                                        <p className="text-[11px] text-slate-400">Wider receipt format for restaurants & counters.</p>
                                     </button>
                                 </div>
                             </div>

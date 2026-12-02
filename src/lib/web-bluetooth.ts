@@ -1295,7 +1295,7 @@ export async function printReceiptData(order: any, business: any, elementToPrint
         const isCapacitor = Capacitor.isNativePlatform();
 
         // Auto-detect slot if not provided
-        const isKot = elementToPrint && elementToPrint.classList && elementToPrint.classList.contains('kot-container');
+        const isKot = targetSlot === 'kot' || (elementToPrint && elementToPrint.classList && elementToPrint.classList.contains('kot-container'));
         const slot: PrinterSlot = targetSlot || (isKot ? 'kot' : 'bill');
         const effectiveSlot: PrinterSlot = (slot === 'kot' && isSamePrinterForKot()) ? 'bill' : slot;
 
@@ -1378,7 +1378,7 @@ export async function printReceiptData(order: any, business: any, elementToPrint
         // Disable text-only mode so the user gets the full Image formatting (Logo, QR, UI exact copy).
         const FORCE_TEXT_MODE = true;
         
-        const isKot = elementToPrint && elementToPrint.classList && elementToPrint.classList.contains('kot-container');
+        const isKot = targetSlot === 'kot' || (elementToPrint && elementToPrint.classList && elementToPrint.classList.contains('kot-container'));
 
         if (elementToPrint && !FORCE_TEXT_MODE) {
             try {
@@ -1947,7 +1947,7 @@ export async function printReceiptData(order: any, business: any, elementToPrint
                 dataChunks.push(encoder.encode(pLR("ITEM DESCRIPTION", "QTY", WIDTH) + "\n"));
                 dataChunks.push(BOLD_OFF);
                 
-                const allItems = order?.items || [];
+                const allItems = (order?.items || []).filter((i: any) => !i?.isCancelled && i?.itemStatus !== "CANCELLED");
                 const newItemsOnly = allItems.filter((i: any) => i?.isNew);
                 const items = newItemsOnly.length > 0 ? newItemsOnly : allItems;
                 for (const item of items) {
@@ -2134,7 +2134,7 @@ export async function printReceiptData(order: any, business: any, elementToPrint
                 dataChunks.push(BOLD_OFF);
                 
                 let subtotal = 0;
-                const items = order?.items || [];
+                const items = (order?.items || []).filter((i: any) => !i?.isCancelled && i?.itemStatus !== "CANCELLED");
                 for (const item of items) {
                     const name = (item.name || "Item").toUpperCase();
                     const qty = String(item.qty || item.quantity || 1);
@@ -2176,6 +2176,15 @@ export async function printReceiptData(order: any, business: any, elementToPrint
                     }
                     dataChunks.push(encoder.encode(pLR(qtyStr, tot, WIDTH) + "\n"));
                     
+                    if (bt.showItemHsn !== false && item.hsnCode) {
+                        dataChunks.push(encoder.encode(`HSN: ${item.hsnCode}\n`));
+                    }
+
+                    if (bt.showItemTaxStatus !== false && taxActive && item.gst !== undefined && item.gst !== null && Number(item.gst) > 0) {
+                        const taxStatusStr = (item.taxStatus === "With Tax" || item.isTaxInclusive) ? "With Tax" : "Without Tax";
+                        dataChunks.push(encoder.encode(taxStatusStr + "\n"));
+                    }
+                    
                     dataChunks.push(encoder.encode("\n"));
                     dataChunks.push(TEXT_NORMAL);
                 }
@@ -2205,6 +2214,16 @@ export async function printReceiptData(order: any, business: any, elementToPrint
                 const serviceLabel = order?.serviceChargeName || business?.serviceChargeName || "Service Charge";
                 if (bt.showServiceCharge !== false && service > 0) {
                     dataChunks.push(encoder.encode(pLR(serviceLabel, "+" + service.toFixed(2), WIDTH) + "\n"));
+                }
+                
+                // Custom Charges (Dynamic Names preserved)
+                if (Array.isArray(order?.customCharges)) {
+                    for (const c of order.customCharges) {
+                        const amt = Number(c.amount || c.value || 0);
+                        if (amt > 0 && c.name) {
+                            dataChunks.push(encoder.encode(pLR(c.name.slice(0, WIDTH - 10), "+" + amt.toFixed(2), WIDTH) + "\n"));
+                        }
+                    }
                 }
                 
                 if (bt.showTaxBreakup !== false) {
@@ -2546,11 +2565,11 @@ export async function printTokenTicketData(ticketData: {
             // Divider
             const divider = "-".repeat(WIDTH) + "\n";
 
-            // Header Section: Business Name
+            // Header Section: Restaurant Name
             dataChunks.push(ALIGN_CENTER);
             dataChunks.push(divider ? encoder.encode(divider) : LINE_FEED);
 
-            const bName = ticketData.business?.businessName || ticketData.business?.name || "KRAVY BUSINESS";
+            const bName = ticketData.business?.businessName || ticketData.business?.name || "KRAVY RESTAURANT";
             dataChunks.push(TEXT_DOUBLE_H);
             dataChunks.push(BOLD_ON);
             dataChunks.push(encoder.encode(bName + "\n"));
@@ -2981,6 +3000,13 @@ export function generateTextReceiptPreview(order: any, business: any, isKot: boo
                     qtyStr += ` | ${activeTaxName} ${item.gst}%`;
                 }
                 out += pLR(qtyStr, tot, WIDTH) + "\n";
+                if (bt.showItemHsn !== false && item.hsnCode) {
+                    out += `HSN: ${item.hsnCode}\n`;
+                }
+                if (bt.showItemTaxStatus !== false && taxActive && item.gst !== undefined && item.gst !== null && Number(item.gst) > 0) {
+                    const taxStatusStr = (item.taxStatus === "With Tax" || item.isTaxInclusive) ? "With Tax" : "Without Tax";
+                    out += taxStatusStr + "\n";
+                }
                 out += "\n";
             }
             out += "-".repeat(WIDTH) + "\n";
@@ -3009,6 +3035,16 @@ export function generateTextReceiptPreview(order: any, business: any, isKot: boo
             const serviceLabel = order?.serviceChargeName || business?.serviceChargeName || "Service Charge";
             if (bt.showServiceCharge !== false && service > 0) {
                 out += pLR(serviceLabel, "+" + service.toFixed(2), WIDTH) + "\n";
+            }
+            
+            // Custom Charges (Dynamic Names preserved)
+            if (Array.isArray(order?.customCharges)) {
+                for (const c of order.customCharges) {
+                    const amt = Number(c.amount || c.value || 0);
+                    if (amt > 0 && c.name) {
+                        out += pLR(c.name.slice(0, WIDTH - 10), "+" + amt.toFixed(2), WIDTH) + "\n";
+                    }
+                }
             }
             
             if (bt.showTaxBreakup !== false) {

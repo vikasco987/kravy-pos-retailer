@@ -34,6 +34,7 @@ interface BillPreviewProps {
   packagingGst: number;
   serviceCharge: number;
   serviceChargeName?: string;
+  customCharges?: Array<{ name: string; amount: number; value?: number; type?: string }>;
   finalTotal: number;
   paymentMode: string;
   paymentStatus: string;
@@ -64,7 +65,7 @@ const BillPreview: React.FC<BillPreviewProps> = (props) => {
     billDate, tokenNumber, selectedTable, customerName, customerPhone, customerAddress,
     orderNotes, placeOfSupply, items, subtotal, discountAmt, appliedOffer,
     taxActive, perProductEnabled, totalTaxable, totalGst, taxBreakup,
-    deliveryCharge, deliveryGst, packagingCharge, packagingGst, serviceCharge, serviceChargeName,
+    deliveryCharge, deliveryGst, packagingCharge, packagingGst, serviceCharge, serviceChargeName, customCharges,
     finalTotal, paymentMode, paymentStatus, upiTxnRef, qrUrl, prevWalletBalance, 
     selectedParty, numberToWords, kravy, printKOT, printReceipt, saveBill, 
     resetForm, isSaving, lastSavedBillId, userRole, userPermissions, 
@@ -322,7 +323,20 @@ const BillPreview: React.FC<BillPreviewProps> = (props) => {
                 <span className={`${is80 ? 'w-[16mm]' : 'w-[11mm]'} text-right shrink-0`}>Total</span>
               </div>
 
-              {items.map((i, idx) => (
+              {items.map((i, idx) => {
+                const rawTotal = (Number(i.qty ?? 0) * Number(i.rate ?? 0));
+                let discDeduction = 0;
+                let discLabel = "";
+                if (i.itemDiscountType === 'PERCENT' && i.itemDiscountValue) {
+                  discDeduction = (rawTotal * i.itemDiscountValue) / 100;
+                  discLabel = `${i.itemDiscountValue}%`;
+                } else if (i.itemDiscountType === 'FLAT' && i.itemDiscountValue) {
+                  discDeduction = i.itemDiscountValue;
+                  discLabel = `${sym}${i.itemDiscountValue.toFixed(2)}`;
+                }
+                const lineTotal = i.overriddenAmount ?? Math.max(0, rawTotal - discDeduction);
+
+                return (
                 <div key={idx} className={`mb-1.5 ${s('showItemDivider') !== false ? 'border-b border-dotted border-gray-100' : ''} pb-1`}>
                   {is80 ? (
                     /* 80mm/3-inch layout: 3-column row matching PrintTemplates */
@@ -332,8 +346,14 @@ const BillPreview: React.FC<BillPreviewProps> = (props) => {
                           {s('showFoodTypeSuffix') ? i.name : i.name.replace(/\s?\((V|NV|R)\)/gi, "").trim()}
                         </span>
                         <span className="w-[26mm] text-right shrink-0 pr-2 whitespace-nowrap">{i.qty} x {sym}{Number(i.rate ?? 0).toFixed(2)}</span>
-                        <span className="w-[16mm] text-right shrink-0 whitespace-nowrap">{sym}{(Number(i.qty ?? 0) * Number(i.rate ?? 0)).toFixed(2)}</span>
+                        <span className="w-[16mm] text-right shrink-0 whitespace-nowrap">{sym}{lineTotal.toFixed(2)}</span>
                       </div>
+                      {/* Item discount breakdown */}
+                      {discDeduction > 0 && (
+                        <div className="font-semibold italic text-[calc(var(--r-items-size)-2px)] text-gray-700 pl-0.5 leading-tight">
+                          Disc: -{sym}{discDeduction.toFixed(2)} ({discLabel})
+                        </div>
+                      )}
                       {/* Variants & Modifiers */}
                       {i.variants && i.variants.length > 0 && (
                         <div className="font-normal italic text-[calc(var(--r-items-size)-2px)] opacity-80 pl-0.5 leading-tight" style={{ fontSize: 'calc(var(--r-items-size) - 2px)' }}>
@@ -347,11 +367,17 @@ const BillPreview: React.FC<BillPreviewProps> = (props) => {
                         </div>
                       )}
                       {/* HSN and Per-product GST */}
-                      {((business?.hsnEnabled && i.hsnCode) || (s('showPerProductGST') !== false && taxActive && (i.gst || 0) > 0)) && (
+                      {((s('showItemHsn') !== false && i.hsnCode) || (s('showPerProductGST') !== false && taxActive && (i.gst || 0) > 0)) && (
                         <div className="font-normal text-[calc(var(--r-items-size)-2px)] opacity-75 pl-0.5 leading-tight mt-0.5" style={{ fontSize: 'calc(var(--r-items-size) - 2px)' }}>
-                          {((business?.hsnEnabled && i.hsnCode) ? `HSN: ${i.hsnCode}` : "")}
-                          {((business?.hsnEnabled && i.hsnCode) && (s('showPerProductGST') !== false && taxActive && (i.gst || 0) > 0)) ? " | " : ""}
+                          {((s('showItemHsn') !== false && i.hsnCode) ? `HSN: ${i.hsnCode}` : "")}
+                          {((s('showItemHsn') !== false && i.hsnCode) && (s('showPerProductGST') !== false && taxActive && (i.gst || 0) > 0)) ? " | " : ""}
                           {(s('showPerProductGST') !== false && taxActive && (i.gst || 0) > 0) ? `GST: ${i.gst}%` : ""}
+                        </div>
+                      )}
+                      {/* Tax Status (With Tax / Without Tax) under item */}
+                      {(s('showItemTaxStatus') !== false && taxActive && (i.gst || 0) > 0) && (
+                        <div className="font-normal text-[calc(var(--r-items-size)-2px)] opacity-75 pl-0.5 leading-tight mt-0.5" style={{ fontSize: 'calc(var(--r-items-size) - 2px)' }}>
+                          {(i.taxStatus === "With Tax" || i.isTaxInclusive) ? "With Tax" : "Without Tax"}
                         </div>
                       )}
                     </>
@@ -362,16 +388,23 @@ const BillPreview: React.FC<BillPreviewProps> = (props) => {
                         <span className="flex-1 min-w-0 pr-1 break-words">
                           {s('showFoodTypeSuffix') ? i.name : i.name.replace(/\s?\((V|NV|R)\)/gi, "").trim()}
                         </span>
-                        <span className="w-[11mm] text-right shrink-0">{(Number(i.qty ?? 0) * Number(i.rate ?? 0)).toFixed(2)}</span>
+                        <span className="w-[11mm] text-right shrink-0">{lineTotal.toFixed(2)}</span>
                       </div>
                       <div className="flex justify-between text-[8px] text-gray-600">
-                        <span>{i.qty} x {Number(i.rate ?? 0).toFixed(2)}</span>
-                        <span>{((business?.hsnEnabled && i.hsnCode) ? `HSN: ${i.hsnCode}` : "")} {(s('showPerProductGST') !== false && taxActive) ? `| GST: ${i.gst || 0}%` : ""}</span>
+                        <span>{i.qty} x {Number(i.rate ?? 0).toFixed(2)}{discDeduction > 0 ? ` (-${sym}${discDeduction.toFixed(2)})` : ''}</span>
+                        <span>{((s('showItemHsn') !== false && i.hsnCode) ? `HSN: ${i.hsnCode}` : "")} {(s('showPerProductGST') !== false && taxActive && (i.gst || 0) > 0) ? `${(s('showItemHsn') !== false && i.hsnCode) ? '| ' : ''}GST: ${i.gst}%` : ""}</span>
                       </div>
+                      {/* Tax Status (With Tax / Without Tax) under item in 58mm */}
+                      {(s('showItemTaxStatus') !== false && taxActive && (i.gst || 0) > 0) && (
+                        <div className="text-[7.5px] text-gray-600 mt-0.5">
+                          {(i.taxStatus === "With Tax" || i.isTaxInclusive) ? "With Tax" : "Without Tax"}
+                        </div>
+                      )}
                     </>
                   )}
                 </div>
-              ))}
+                );
+              })}
               {s('sepTotalTop') && <div className="my-1 border-t border-dashed border-gray-400" />}
               
               <div className="space-y-0.5">
@@ -425,6 +458,20 @@ const BillPreview: React.FC<BillPreviewProps> = (props) => {
                     )}
                   </>
                 )}
+                {s('showServiceCharge') && serviceCharge > 0 && (
+                  <div className="flex justify-between text-[9px] font-bold">
+                    <span>{serviceChargeName || business?.serviceChargeName || "Service Charge"}</span>
+                    <span>{formatCurrency(serviceCharge, sym)}</span>
+                  </div>
+                )}
+                {Array.isArray(customCharges) && customCharges.map((c, idx) => (
+                  c.amount > 0 ? (
+                    <div key={idx} className="flex justify-between text-[9px] font-bold">
+                      <span>{c.name || "Additional Charge"}</span>
+                      <span>{formatCurrency(c.amount, sym)}</span>
+                    </div>
+                  ) : null
+                ))}
                 {s('sepTotalBottom') && <div className="border-t border-dashed border-gray-400 my-1" />}
                 {(() => {
                   const roundedTotal = Math.round(finalTotal);

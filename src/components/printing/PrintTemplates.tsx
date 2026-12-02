@@ -534,15 +534,15 @@ const PrintTemplates: React.FC<PrintTemplatesProps> = (props) => {
                     </div>
                   )}
                   {/* HSN and Per-product GST/VAT for 3-inch */}
-                  {((business?.hsnEnabled && i.hsnCode) || (s('showPerProductGST') !== false && taxActive && itemRate > 0)) && (
+                  {((s('showItemHsn') !== false && i.hsnCode) || (s('showPerProductGST') !== false && taxActive && itemRate > 0)) && (
                     <div className="font-normal text-[calc(var(--r-items-size)-2px)] opacity-75 pl-0.5 leading-tight mt-0.5" style={{ fontSize: 'calc(var(--r-items-size) - 2px)' }}>
-                      {((business?.hsnEnabled && i.hsnCode) ? `HSN: ${i.hsnCode}` : "")}
-                      {((business?.hsnEnabled && i.hsnCode) && (s('showPerProductGST') !== false && taxActive && itemRate > 0)) ? " | " : ""}
+                      {((s('showItemHsn') !== false && i.hsnCode) ? `HSN: ${i.hsnCode}` : "")}
+                      {((s('showItemHsn') !== false && i.hsnCode) && (s('showPerProductGST') !== false && taxActive && itemRate > 0)) ? " | " : ""}
                       {(s('showPerProductGST') !== false && taxActive && itemRate > 0) ? `${taxName}: ${itemRate}%` : ""}
                     </div>
                   )}
                   {/* Tax Status (With Tax / Without Tax) under item */}
-                  {(taxActive && itemRate > 0) && (
+                  {(s('showItemTaxStatus') !== false && taxActive && itemRate > 0) && (
                     <div className="font-normal text-[calc(var(--r-items-size)-2px)] opacity-75 pl-0.5 leading-tight mt-0.5" style={{ fontSize: 'calc(var(--r-items-size) - 2px)' }}>
                       {(i.taxStatus === "With Tax" || i.isTaxInclusive) ? "With Tax" : "Without Tax"}
                     </div>
@@ -560,12 +560,12 @@ const PrintTemplates: React.FC<PrintTemplatesProps> = (props) => {
                   <div className="flex justify-between items-center font-bold mt-0.5" style={{ fontSize: 'calc(var(--r-items-size) - 1px)', fontWeight: ps.itemsWeight || undefined }}>
                     <span>{i.qty} x {sym}{Number(i.rate ?? 0).toFixed(2)}{discDeduction > 0 ? ` (-${sym}${discDeduction.toFixed(2)})` : ''}</span>
                     <span className="font-bold">
-                      {((business?.hsnEnabled && i.hsnCode) ? `HSN: ${i.hsnCode}` : "")} 
-                      {(s('showPerProductGST') !== false && taxActive && itemRate > 0) ? ` | ${taxName}: ${itemRate}%` : ""}
+                      {((s('showItemHsn') !== false && i.hsnCode) ? `HSN: ${i.hsnCode}` : "")} 
+                      {(s('showPerProductGST') !== false && taxActive && itemRate > 0) ? `${(s('showItemHsn') !== false && i.hsnCode) ? ' | ' : ''}${taxName}: ${itemRate}%` : ""}
                     </span>
                   </div>
                   {/* Tax Status (With Tax / Without Tax) under item in 58mm */}
-                  {(taxActive && itemRate > 0) && (
+                  {(s('showItemTaxStatus') !== false && taxActive && itemRate > 0) && (
                     <div className="text-[calc(var(--r-items-size)-2px)] font-normal opacity-75 mt-0.5">
                       {(i.taxStatus === "With Tax" || i.isTaxInclusive) ? "With Tax" : "Without Tax"}
                     </div>
