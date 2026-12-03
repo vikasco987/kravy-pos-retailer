@@ -71,6 +71,9 @@ type BillItem = {
   printedQty?: number;
   isNew?: boolean;
   overriddenAmount?: number;
+  notes?: string;
+  itemDiscountType?: 'PERCENT' | 'FLAT';
+  itemDiscountValue?: number;
   addedAt?: string;
   kotNumber?: number | null;
 };
@@ -222,7 +225,14 @@ const numberToWords = (num: number): string => {
 
 const InlineAmountEdit = ({ item, updateAmount, sym }: any) => {
   const [isEditing, setIsEditing] = useState(false);
-  const currentAmount = item.overriddenAmount ?? (Number(item.qty ?? 0) * Number(item.rate ?? 0));
+  const rawAmount = Number(item.qty ?? 0) * Number(item.rate ?? 0);
+  let discountDeduction = 0;
+  if (item.itemDiscountType === 'PERCENT' && item.itemDiscountValue) {
+    discountDeduction = (rawAmount * item.itemDiscountValue) / 100;
+  } else if (item.itemDiscountType === 'FLAT' && item.itemDiscountValue) {
+    discountDeduction = item.itemDiscountValue;
+  }
+  const currentAmount = item.overriddenAmount ?? Math.max(0, rawAmount - discountDeduction);
   const [val, setVal] = useState(currentAmount.toString());
 
   const handleSave = () => {
@@ -2521,8 +2531,15 @@ export default function CheckoutClient() {
   const globalTaxInclusive = false;
   const globalRate = 0;
 
-  // 1. Calculate Gross Subtotal
-  const subtotal = Number(items.reduce((a, i) => a + (i.overriddenAmount ?? (i.qty * i.rate)), 0).toFixed(2));
+  // 1. Calculate Gross Subtotal (accounting for per-product discounts)
+  const subtotal = Number(items.reduce((a, i) => {
+    if (i.overriddenAmount !== undefined && i.overriddenAmount !== null) return a + i.overriddenAmount;
+    const raw = i.qty * i.rate;
+    let disc = 0;
+    if (i.itemDiscountType === 'PERCENT' && i.itemDiscountValue) disc = (raw * i.itemDiscountValue) / 100;
+    else if (i.itemDiscountType === 'FLAT' && i.itemDiscountValue) disc = i.itemDiscountValue;
+    return a + Math.max(0, raw - disc);
+  }, 0).toFixed(2));
 
   // 🎟️ DISCOUNT LOGIC (Moved up to be available for tax calculation)
   const [discountCode, setDiscountCode] = useState("");
@@ -2531,6 +2548,34 @@ export default function CheckoutClient() {
   const [customDiscountValue, setCustomDiscountValue] = useState("");
   const [customDiscountType, setCustomDiscountType] = useState<'PERCENT' | 'FLAT'>('FLAT');
   const [discountMode, setDiscountMode] = useState<'PROMO' | 'INSTANT' | 'CHARGES' | null>(null);
+
+  // Per-Product Discount & Notes Modal State
+  const [editingCartItem, setEditingCartItem] = useState<BillItem | null>(null);
+  const [modalItemNotes, setModalItemNotes] = useState("");
+  const [modalItemDiscountType, setModalItemDiscountType] = useState<'PERCENT' | 'FLAT'>('PERCENT');
+  const [modalItemDiscountValue, setModalItemDiscountValue] = useState("");
+
+  const openEditCartItemModal = (item: BillItem) => {
+    setEditingCartItem(item);
+    setModalItemNotes(item.notes || "");
+    setModalItemDiscountType(item.itemDiscountType || 'PERCENT');
+    setModalItemDiscountValue(item.itemDiscountValue ? String(item.itemDiscountValue) : "");
+  };
+
+  const saveEditCartItemModal = () => {
+    if (!editingCartItem) return;
+    const discVal = parseFloat(modalItemDiscountValue);
+    setItems(prev => prev.map(it => it.id === editingCartItem.id ? {
+      ...it,
+      notes: modalItemNotes.trim() || undefined,
+      itemDiscountType: !isNaN(discVal) && discVal > 0 ? modalItemDiscountType : undefined,
+      itemDiscountValue: !isNaN(discVal) && discVal > 0 ? discVal : undefined,
+      overriddenAmount: undefined,
+    } : it));
+    setEditingCartItem(null);
+    kravy.click();
+    toast.success("Item updated");
+  };
 
   // Recalculate discount whenever items or applied offer change
   useEffect(() => {
@@ -5391,11 +5436,35 @@ export default function CheckoutClient() {
                           key={`${i.id || i.itemId || 'item'}-${idx}`}
                           className="p-2 lg:p-1.5 rounded-lg bg-[var(--kravy-surface)] border border-[var(--kravy-border)] hover:border-[var(--kravy-brand)]/40 transition-all shadow-xs flex flex-col justify-between gap-0.5 font-sans"
                         >
-                          {/* Row 1: Item Name (14-15px font-semibold on laptop, 16px on mobile - Max 2 lines clamp) */}
-                          <div className="w-full">
-                            <p className="font-semibold text-[var(--kravy-text-primary)] text-[15px] sm:text-[16px] lg:text-[14.5px] leading-snug line-clamp-2 break-words tracking-tight">
-                              {i.name}
-                            </p>
+                          {/* Row 1: Item Name + Edit Note/Discount Button */}
+                          <div className="w-full flex items-start justify-between gap-1.5">
+                            <div className="min-w-0 flex-1">
+                              <p className="font-semibold text-[var(--kravy-text-primary)] text-[15px] sm:text-[16px] lg:text-[14.5px] leading-snug line-clamp-2 break-words tracking-tight">
+                                {i.name}
+                              </p>
+                              {(i.notes || (i.itemDiscountValue && i.itemDiscountValue > 0)) && (
+                                <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                  {i.itemDiscountValue && i.itemDiscountValue > 0 && (
+                                    <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+                                      Disc: {i.itemDiscountType === 'PERCENT' ? `${i.itemDiscountValue}%` : `${sym}${i.itemDiscountValue}`}
+                                    </span>
+                                  )}
+                                  {i.notes && (
+                                    <span className="text-[10px] italic text-amber-600 dark:text-amber-400 truncate max-w-[180px]">
+                                      Note: {i.notes}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => openEditCartItemModal(i)}
+                              className="p-1 rounded-md text-[var(--kravy-text-muted)] hover:text-[var(--kravy-brand)] hover:bg-[var(--kravy-bg-2)] transition-colors shrink-0"
+                              title="Add Item Discount / Note"
+                            >
+                              <Pencil size={12} />
+                            </button>
                           </div>
 
                           {/* Row 2: CSS Grid / Flex with fixed slots for rock-solid vertical alignment */}
@@ -6281,6 +6350,84 @@ export default function CheckoutClient() {
           {/* ════════════════════════════════════════════
           KEYBOARD SHORTCUTS MODAL
       ════════════════════════════════════════════ */}
+          {/* Per-Product Discount & Notes Modal */}
+          {editingCartItem && (
+            <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setEditingCartItem(null)}>
+              <div className="bg-[var(--kravy-surface)] border border-[var(--kravy-border)] rounded-2xl w-full max-w-sm p-5 shadow-2xl space-y-4" onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center justify-between border-b border-[var(--kravy-border)] pb-3">
+                  <div>
+                    <h3 className="text-sm font-black text-[var(--kravy-text-primary)]">{editingCartItem.name}</h3>
+                    <p className="text-[11px] text-[var(--kravy-text-muted)]">Per-item discount &amp; note</p>
+                  </div>
+                  <button type="button" onClick={() => setEditingCartItem(null)} className="p-1.5 rounded-lg hover:bg-[var(--kravy-bg-2)] text-[var(--kravy-text-muted)]">
+                    <X size={16} />
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-[10px] font-black uppercase tracking-wider text-[var(--kravy-text-muted)] block mb-1.5">Item Discount</label>
+                    <div className="flex items-center gap-2">
+                      <div className="flex rounded-xl border border-[var(--kravy-border)] overflow-hidden shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setModalItemDiscountType('PERCENT')}
+                          className={`px-3 py-2 text-xs font-bold ${modalItemDiscountType === 'PERCENT' ? 'bg-[var(--kravy-brand)] text-white' : 'bg-[var(--kravy-bg)] text-[var(--kravy-text-muted)]'}`}
+                        >
+                          %
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setModalItemDiscountType('FLAT')}
+                          className={`px-3 py-2 text-xs font-bold ${modalItemDiscountType === 'FLAT' ? 'bg-[var(--kravy-brand)] text-white' : 'bg-[var(--kravy-bg)] text-[var(--kravy-text-muted)]'}`}
+                        >
+                          {sym}
+                        </button>
+                      </div>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        placeholder={modalItemDiscountType === 'PERCENT' ? "e.g. 10%" : `e.g. ${sym}50`}
+                        value={modalItemDiscountValue}
+                        onChange={(e) => setModalItemDiscountValue(e.target.value)}
+                        className="flex-1 bg-[var(--kravy-input-bg)] border border-[var(--kravy-input-border)] text-[var(--kravy-text-primary)] rounded-xl px-3 py-2 text-sm font-bold outline-none focus:ring-2 focus:ring-[var(--kravy-brand)]/20"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-black uppercase tracking-wider text-[var(--kravy-text-muted)] block mb-1.5">Item Note / Remark</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Add note (e.g., warranty, serial no., gift wrap, special instruction)..."
+                      value={modalItemNotes}
+                      onChange={(e) => setModalItemNotes(e.target.value)}
+                      className="w-full bg-[var(--kravy-input-bg)] border border-[var(--kravy-input-border)] text-[var(--kravy-text-primary)] rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--kravy-brand)]/20 resize-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingCartItem(null)}
+                    className="flex-1 py-2.5 rounded-xl border border-[var(--kravy-border)] text-xs font-bold text-[var(--kravy-text-muted)] hover:bg-[var(--kravy-bg-2)]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={saveEditCartItemModal}
+                    className="flex-1 py-2.5 rounded-xl bg-[var(--kravy-brand)] text-white text-xs font-black shadow-md hover:opacity-95"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           <KeyboardShortcutsModal
             isOpen={showShortcutsModal}
             onClose={() => setShowShortcutsModal(false)}
