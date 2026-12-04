@@ -468,8 +468,9 @@ model BusinessProfile {
   perProductTaxEnabled Boolean @default(false)
   taxInclusive         Boolean @default(false)
   servedStatusLabel    String  @default("SERVED")
-  enableFuelBilling    Boolean @default(false)
-  jewelleryManagement  Boolean @default(false)
+  enableFuelBilling       Boolean @default(false)
+  jewelleryManagement     Boolean @default(false)
+  allowUnpaidBillPrinting Boolean @default(false)
 
 
   // ✅ Customer Data Requirement Settings
@@ -1179,13 +1180,21 @@ model JewelleryEstimate {
   finalAmount      Float                   @default(0)
   bakiGold         Float                   @default(0)
   bakiSilver       Float                   @default(0)
-  bakiCash         Float                   @default(0)
-  notes            String?
-  status           String                  @default("ESTIMATE") // "ESTIMATE" | "SETTLED" | "CANCELLED"
-  items            JewelleryEstimateItem[]
-  jamaEntries      JewelleryJamaEntry[]
-  createdAt        DateTime                @default(now())
-  updatedAt        DateTime                @updatedAt
+  bakiCash                  Float                   @default(0)
+  totalExchangeGoldWeight   Float                   @default(0)
+  totalExchangeSilverWeight Float                   @default(0)
+  totalExchangeValue        Float                   @default(0)
+  netPayableAmount          Float                   @default(0)
+  paidAmount                Float                   @default(0)
+  remainingDue              Float                   @default(0)
+  paymentStatus             String                  @default("UNPAID") // "PAID" | "PARTIAL" | "UNPAID"
+  notes                     String?
+  status                    String                  @default("ESTIMATE") // "ESTIMATE" | "SETTLED" | "CANCELLED"
+  items                     JewelleryEstimateItem[]
+  jamaEntries               JewelleryJamaEntry[]
+  exchangeItems             JewelleryExchangeItem[]
+  createdAt                 DateTime                @default(now())
+  updatedAt                 DateTime                @updatedAt
 
   @@index([clerkUserId, createdAt(sort: Desc)])
   @@index([clerkUserId, partyId])
@@ -1210,6 +1219,33 @@ model JewelleryEstimateItem {
   rateApplied  Float             @default(0)
   metalAmount  Float             @default(0)
   itemAmount   Float             @default(0)
+}
+
+model JewelleryExchangeItem {
+  id               String            @id @default(auto()) @map("_id") @db.ObjectId
+  estimateId       String            @db.ObjectId
+  estimate         JewelleryEstimate @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  clerkUserId      String
+  partyId          String?           @db.ObjectId
+  metalType        String            // "GOLD" | "SILVER"
+  itemName         String
+  grossWeight      Float             @default(0)
+  lessWeight       Float             @default(0)
+  netWeight        Float             @default(0)
+  tunch            Float             @default(91.6)
+  fineWeight       Float             @default(0)
+  rate             Float             @default(0)
+  rateUnit         String            @default("PER_10G") // "PER_GRAM" | "PER_10G" | "PER_KG"
+  deductionPercent Float             @default(0)
+  deductionAmount  Float             @default(0)
+  exchangeValue    Float             @default(0)
+  notes            String?
+  receivedDate     DateTime          @default(now())
+  status           String            @default("ACTIVE") // "ACTIVE" | "REVERSED"
+  createdAt        DateTime          @default(now())
+
+  @@index([clerkUserId, partyId])
+  @@index([estimateId])
 }
 
 model JewelleryJamaEntry {

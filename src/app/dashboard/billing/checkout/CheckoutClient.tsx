@@ -3720,6 +3720,18 @@ export default function CheckoutClient() {
   const [discountCode, setDiscountCode] = useState("");
   const [appliedOffer, setAppliedOffer] = useState<any>(null);
   const [discountAmt, setDiscountAmt] = useState(0);
+
+  // Reset discount & enabled custom charges whenever cart becomes empty
+  useEffect(() => {
+    if (items.length === 0) {
+      setDiscountAmt(0);
+      setAppliedOffer(null);
+      setDiscountCode("");
+      setCustomChargesList((prev) =>
+        prev.some((c) => c.enabled) ? prev.map((c) => ({ ...c, enabled: false })) : prev
+      );
+    }
+  }, [items.length]);
   const [customDiscountValue, setCustomDiscountValue] = useState("");
   const [customDiscountType, setCustomDiscountType] = useState<'PERCENT' | 'FLAT'>('FLAT');
   const [discountMode, setDiscountMode] = useState<'PROMO' | 'INSTANT' | null>(null);
@@ -5186,7 +5198,7 @@ export default function CheckoutClient() {
     }
   };
 
-  const handleSaveAndPrintBill = async (useWebBT: boolean = false, billOnly: boolean = false) => {
+  const handleSaveAndPrintBill = async (useWebBT: boolean = false, billOnly: boolean = false, forceUnpaid: boolean = false) => {
     if (items.length === 0) { toast.error("No items to save"); return; }
 
     if (buyerGSTIN) {
@@ -5340,7 +5352,9 @@ export default function CheckoutClient() {
           kotNumbers: bill.tokenNumber ? [...(kotNumbers || []), bill.tokenNumber] : (kotNumbers || [tokenNumber]),
           billNumber: bill.billNumber || billNumber,
           tokenNumber: bill.tokenNumber || tokenNumber,
-          customerName, customerPhone, customerAddress, items, discountAmount: discountAmt, tax: totalGst, total: finalTotal, paymentMode, paymentStatus,
+          customerName, customerPhone, customerAddress, items, discountAmount: discountAmt, tax: totalGst, total: finalTotal,
+          paymentMode: forceUnpaid ? "PENDING" : paymentMode,
+          paymentStatus: forceUnpaid ? "Pending" : paymentStatus,
           amountPaid: bill.amountPaid !== undefined ? bill.amountPaid : (amountPaid === "" ? finalTotal : Number(amountPaid)),
           balanceDue: bill.balanceDue !== undefined ? bill.balanceDue : Math.max(0, finalTotal - (amountPaid === "" ? finalTotal : Number(amountPaid))),
           createdAt: bill.createdAt || new Date().toISOString(),
@@ -6217,6 +6231,23 @@ export default function CheckoutClient() {
             <div className="flex items-center gap-2 font-black text-sm tracking-wide uppercase">
               {isSaving ? <RefreshCw size={17} className="animate-spin" /> : <Printer size={17} strokeWidth={2.5} />}
               <span>Collect Payment & Print</span>
+            </div>
+          </motion.button>
+        )}
+
+        {/* 🧾 Print Before Payment (Unpaid) - Only when Allow Unpaid Bill Printing is enabled */}
+        {(business as any)?.allowUnpaidBillPrinting && (
+          <motion.button
+            whileHover={{ scale: 1.01 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => handleSaveAndPrintBill(true, false, true)}
+            disabled={items.length === 0 || isSaving}
+            className="flex items-center justify-center py-3.5 h-[46px] rounded-2xl bg-amber-500 hover:bg-amber-600 text-white shadow-md shadow-amber-500/20 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed px-4 cursor-pointer transition-colors"
+            title="Create and print bill as UNPAID before receiving payment"
+          >
+            <div className="flex items-center gap-2 font-black text-xs sm:text-sm tracking-wide uppercase whitespace-nowrap">
+              <Printer size={16} strokeWidth={2.5} />
+              <span>Print Unpaid</span>
             </div>
           </motion.button>
         )}

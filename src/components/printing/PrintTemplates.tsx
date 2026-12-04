@@ -744,19 +744,41 @@ const PrintTemplates: React.FC<PrintTemplatesProps> = (props) => {
           </div>
         )}
 
-        {s('showPaymentStatus') && (
+        {(s('showPaymentStatus') || ["PENDING", "UNPAID"].includes((paymentStatus || "").toUpperCase().trim())) && (
           <div 
             className={`mt-3 ${s('sepPayment') ? 'border-t-2 border-dashed border-black' : ''} pt-1 font-bold space-y-0.5`}
             style={{ fontSize: 'var(--r-items-size)' }}
           >
+            {["PENDING", "UNPAID"].includes((paymentStatus || "").toUpperCase().trim()) && (
+              <div className="border-2 border-black text-center font-black py-0.5 my-1 tracking-widest uppercase">
+                *** UNPAID ***
+              </div>
+            )}
             <div className="flex justify-between">
               <span>Payment Mode</span>
-              <span>{paymentMode?.startsWith("Split") ? "SPLIT" : (paymentMode === "None" ? "Pending" : paymentMode)}</span>
+              <span>
+                {["PENDING", "UNPAID"].includes((paymentStatus || "").toUpperCase().trim())
+                  ? "PENDING"
+                  : paymentMode?.startsWith("Split")
+                    ? "SPLIT"
+                    : paymentMode === "None"
+                      ? "Pending"
+                      : paymentMode}
+              </span>
             </div>
             <div className="flex justify-between">
               <span>Status</span>
-              <span>{paymentStatus}</span>
+              <span>
+                {["PENDING", "UNPAID"].includes((paymentStatus || "").toUpperCase().trim())
+                  ? "UNPAID"
+                  : paymentStatus}
+              </span>
             </div>
+            {["PENDING", "UNPAID"].includes((paymentStatus || "").toUpperCase().trim()) && (
+              <div className="text-center text-[10px] font-bold pt-0.5">
+                Payment Pending — Please settle at counter
+              </div>
+            )}
             {paymentMode?.startsWith("Split") && (
               <div className="mt-1 pt-1 border-t border-dotted border-black/30">
                 {paymentMode.replace("Split (", "").replace(")", "").split(",").map((s, i) => {

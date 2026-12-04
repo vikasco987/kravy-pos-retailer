@@ -30,7 +30,19 @@ interface JewelleryPrintProps {
     bakiGold: number;
     bakiSilver: number;
     bakiCash: number;
+    totalExchangeValue?: number;
+    netPayableAmount?: number;
     notes?: string | null;
+    exchangeItems?: Array<{
+      metalType: string;
+      itemName: string;
+      grossWeight: number;
+      lessWeight: number;
+      netWeight: number;
+      tunch: number;
+      fineWeight: number;
+      exchangeValue: number;
+    }>;
     jamaEntries?: Array<{
       jamaType: string;
       metalType: string;
@@ -169,6 +181,37 @@ export default function JewelleryPrintTemplate({
         </div>
       )}
 
+      {/* Old Gold / Silver Exchange Section */}
+      {estimate.exchangeItems && estimate.exchangeItems.length > 0 && (
+        <div className="mb-2 border-t border-black pt-1.5">
+          <div className="text-[10px] font-black uppercase tracking-wider mb-1 text-amber-800">
+            OLD GOLD / SILVER RECEIVED (EXCHANGE)
+          </div>
+          <table className="w-full text-[9px] border-collapse">
+            <thead>
+              <tr className="border-b border-slate-300">
+                <th className="text-left py-0.5">Item</th>
+                <th className="text-right py-0.5">Net(g)</th>
+                <th className="text-right py-0.5">Tunch</th>
+                <th className="text-right py-0.5">Fine(g)</th>
+                <th className="text-right py-0.5">Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {estimate.exchangeItems.map((ex, idx) => (
+                <tr key={idx}>
+                  <td className="py-0.5">{ex.itemName} ({ex.metalType})</td>
+                  <td className="text-right py-0.5">{ex.netWeight.toFixed(3)}</td>
+                  <td className="text-right py-0.5">{ex.tunch}%</td>
+                  <td className="text-right py-0.5">{ex.fineWeight.toFixed(3)}</td>
+                  <td className="text-right py-0.5 font-bold text-emerald-700">-₹{ex.exchangeValue.toFixed(2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {/* Summary & Balances */}
       <div className="border-t border-black pt-1.5 space-y-1 text-[11px]">
         <div className="flex justify-between">
@@ -179,6 +222,18 @@ export default function JewelleryPrintTemplate({
           <span>Total Labour / Making:</span>
           <strong>₹{estimate.totalLabour.toFixed(2)}</strong>
         </div>
+        {(estimate.totalExchangeValue ?? 0) > 0 && (
+          <div className="flex justify-between text-emerald-700 font-bold">
+            <span>Old Gold/Silver Exchange Credit:</span>
+            <span>-₹{(estimate.totalExchangeValue ?? 0).toFixed(2)}</span>
+          </div>
+        )}
+        {estimate.netPayableAmount !== undefined && (estimate.totalExchangeValue ?? 0) > 0 && (
+          <div className="flex justify-between font-black text-slate-900 border-t border-slate-300 pt-0.5">
+            <span>Net Payable After Exchange:</span>
+            <span>₹{estimate.netPayableAmount.toFixed(2)}</span>
+          </div>
+        )}
         <div className="flex justify-between text-slate-700 border-t border-dashed border-slate-300 pt-1">
           <span>Old Balance {estimate.openingBalanceDate ? `(${new Date(estimate.openingBalanceDate).toLocaleDateString("en-IN")})` : ""}:</span>
           <span>G: {estimate.oldGoldBalance.toFixed(3)}g | S: {estimate.oldSilverBalance.toFixed(3)}g | ₹{estimate.oldCashBalance.toFixed(2)}</span>

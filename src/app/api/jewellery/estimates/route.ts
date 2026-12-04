@@ -5,6 +5,8 @@ import {
   calculateJewelleryItem,
   calculateEstimateSummary,
   calculateJamaEntry,
+  calculateExchangeItem,
+  roundTo,
   JewelleryRateConfig,
 } from "@/lib/jewellery/calculations";
 
@@ -18,8 +20,14 @@ export async function GET(req: NextRequest) {
     const page = Math.max(1, Number(searchParams.get("page")) || 1);
     const limit = Math.min(50, Math.max(1, Number(searchParams.get("limit")) || 20));
     const search = (searchParams.get("search") || "").trim();
+    const partyId = (searchParams.get("partyId") || "").trim();
+    const paymentStatus = (searchParams.get("paymentStatus") || "").trim();
+    const hasExchange = searchParams.get("hasExchange") === "true";
 
     const where: any = { clerkUserId };
+    if (partyId) where.partyId = partyId;
+    if (paymentStatus) where.paymentStatus = paymentStatus;
+    if (hasExchange) where.totalExchangeValue = { gt: 0 };
     if (search) {
       where.OR = [
         { billNumber: { contains: search, mode: "insensitive" } },
@@ -31,7 +39,7 @@ export async function GET(req: NextRequest) {
     const [estimates, total] = await Promise.all([
       prisma.jewelleryEstimate.findMany({
         where,
-        include: { items: true, jamaEntries: true },
+        include: { items: true, jamaEntries: true, exchangeItems: true },
         orderBy: { createdAt: "desc" },
         skip: (page - 1) * limit,
         take: limit,
@@ -76,6 +84,8 @@ export async function POST(req: NextRequest) {
       jamaSilverWeight = 0,
       cashJama = 0,
       jamaEntries = [],
+      exchangeItems = [],
+      paidAmount = 0,
       notes,
       items = [],
       transactionId,
@@ -140,6 +150,55 @@ export async function POST(req: NextRequest) {
         )
       : [];
 
+    const calculatedExchangeItems = Array.isArray(exchangeItems)
+      ? exchangeItems.map((ex: any) =>
+          calculateExchangeItem(
+            {
+              metalType: ex.metalType === "SILVER" ? "SILVER" : "GOLD",
+              itemName: ex.itemName || "Old Metal",
+              grossWeight: Number(ex.grossWeight) || 0,
+              lessWeight: Number(ex.lessWeight) || 0,
+              tunch: Number(ex.tunch) || 91.6,
+              rate: Number(ex.rate) || 0,
+              rateUnit: ex.rateUnit || "PER_10G",
+              deductionPercent: Number(ex.deductionPercent) || 0,
+              deductionAmount: Number(ex.deductionAmount) || 0,
+              notes: ex.notes || undefined,
+              receivedDate: ex.receivedDate || undefined,
+            },
+            rates.weightPrecision
+          )
+        )
+      : [];
+
+    const totalExchangeGoldWeight = roundTo(
+      calculatedExchangeItems
+        .filter((e) => e.metalType === "GOLD")
+        .reduce((sum, e) => sum + e.fineWeight, 0),
+      rates.weightPrecision
+    );
+    const totalExchangeSilverWeight = roundTo(
+      calculatedExchangeItems
+        .filter((e) => e.metalType === "SILVER")
+        .reduce((sum, e) => sum + e.fineWeight, 0),
+      rates.weightPrecision
+    );
+    const totalExchangeValue = roundTo(
+      calculatedExchangeItems.reduce((sum, e) => sum + e.exchangeValue, 0),
+      2
+    );
+    const netPayableAmount = roundTo(summary.finalAmount - totalExchangeValue, 2);
+    const paid = roundTo(Math.max(0, Number(paidAmount) || 0), 2);
+    const remainingDue = roundTo(Math.max(0, netPayableAmount - paid), 2);
+    const paymentStatus =
+      netPayableAmount > 0 && remainingDue <= 0
+        ? "PAID"
+        : paid > 0 && remainingDue > 0
+          ? "PARTIAL"
+          : netPayableAmount <= 0
+            ? "PAID"
+            : "UNPAID";
+
     const now = new Date();
     const datePart = `${String(now.getDate()).padStart(2, "0")}${String(
       now.getMonth() + 1
@@ -174,7 +233,37 @@ export async function POST(req: NextRequest) {
           bakiGold: summary.bakiGold,
           bakiSilver: summary.bakiSilver,
           bakiCash: summary.bakiCash,
+          totalExchangeGoldWeight,
+          totalExchangeSilverWeight,
+          totalExchangeValue,
+          netPayableAmount,
+          paidAmount: paid,
+          remainingDue,
+          paymentStatus,
           notes: notes || null,
+          exchangeItems:
+            calculatedExchangeItems.length > 0
+              ? {
+                  create: calculatedExchangeItems.map((ex) => ({
+                    clerkUserId,
+                    partyId: partyId || null,
+                    metalType: ex.metalType,
+                    itemName: ex.itemName,
+                    grossWeight: ex.grossWeight,
+                    lessWeight: ex.lessWeight,
+                    netWeight: ex.netWeight,
+                    tunch: ex.tunch,
+                    fineWeight: ex.fineWeight,
+                    rate: ex.rate,
+                    rateUnit: ex.rateUnit,
+                    deductionPercent: ex.deductionPercent || 0,
+                    deductionAmount: ex.deductionApplied,
+                    exchangeValue: ex.exchangeValue,
+                    notes: ex.notes || null,
+                    receivedDate: ex.receivedDate ? new Date(ex.receivedDate) : now,
+                  })),
+                }
+              : undefined,
           items: {
             create: calculatedItems.map((ci) => ({
               itemName: ci.itemName,

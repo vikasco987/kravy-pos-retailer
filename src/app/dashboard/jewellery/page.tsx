@@ -1,15 +1,19 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
-import { Plus, Trash2, Printer, Settings, Save, RefreshCw } from "lucide-react";
+import { Plus, Trash2, Printer, Settings, Save, RefreshCw, Download } from "lucide-react";
 import { toast } from "sonner";
+import { generateJewelleryA4Pdf } from "@/lib/jewellery/pdf-generator";
 import {
   calculateJewelleryItem,
   calculateEstimateSummary,
+  calculateExchangeItem,
   JewelleryItemInput,
+  JewelleryExchangeInput,
   JewelleryRateConfig,
   MetalType,
   LabourType,
+  ExchangeRateUnit,
 } from "@/lib/jewellery/calculations";
 import JewelleryPrintTemplate from "@/components/jewellery/JewelleryPrintTemplate";
 import { useProfileCache } from "@/hooks/useProfileCache";
@@ -28,6 +32,11 @@ export default function JewelleryEstimatePage() {
   const [parties, setParties] = useState<any[]>([]);
   const [partySearch, setPartySearch] = useState("");
   const [savedItems, setSavedItems] = useState<any[]>([]);
+  const [exchangeItems, setExchangeItems] = useState<JewelleryExchangeInput[]>([]);
+  const [showPastBills, setShowPastBills] = useState(false);
+  const [pastBills, setPastBills] = useState<any[]>([]);
+  const [pastBillsLoading, setPastBillsLoading] = useState(false);
+  const [pastBillsSearch, setPastBillsSearch] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [items, setItems] = useState<JewelleryItemInput[]>([
@@ -158,6 +167,33 @@ export default function JewelleryEstimatePage() {
     [items, rates]
   );
 
+  const calculatedExchangeItems = useMemo(
+    () => exchangeItems.map((ex) => calculateExchangeItem(ex, rates.weightPrecision)),
+    [exchangeItems, rates.weightPrecision]
+  );
+
+  const totalExchangeValue = useMemo(
+    () => Number(calculatedExchangeItems.reduce((s, e) => s + e.exchangeValue, 0).toFixed(2)),
+    [calculatedExchangeItems]
+  );
+
+  const handleAddExchangeItem = () => {
+    setExchangeItems((prev) => [
+      ...prev,
+      {
+        metalType: "GOLD",
+        itemName: "Old Gold Ornament",
+        grossWeight: 0,
+        lessWeight: 0,
+        tunch: 91.6,
+        rate: rates.goldRate,
+        rateUnit: rates.goldRateUnit as ExchangeRateUnit,
+        deductionPercent: 0,
+        deductionAmount: 0,
+      },
+    ]);
+  };
+
   const summary = useMemo(
     () =>
       calculateEstimateSummary({
@@ -171,6 +207,11 @@ export default function JewelleryEstimatePage() {
         rates,
       }),
     [calculatedItems, oldGoldBalance, oldSilverBalance, oldCashBalance, jamaGoldWeight, jamaSilverWeight, cashJama, rates]
+  );
+
+  const netPayableAmount = useMemo(
+    () => Number((summary.finalAmount - totalExchangeValue).toFixed(2)),
+    [summary.finalAmount, totalExchangeValue]
   );
 
   const handleSaveRates = async () => {
@@ -207,6 +248,7 @@ export default function JewelleryEstimatePage() {
           jamaGoldWeight,
           jamaSilverWeight,
           cashJama,
+          exchangeItems,
           notes,
           items,
         }),
@@ -253,6 +295,73 @@ export default function JewelleryEstimatePage() {
             <option value="A5">A5 Estimate</option>
             <option value="A4">A4 Page</option>
           </select>
+          <button
+            type="button"
+            onClick={() => {
+              setShowPastBills(true);
+              setPastBillsLoading(true);
+              fetch("/api/jewellery/estimates?limit=30")
+                .then((r) => (r.ok ? r.json() : { estimates: [] }))
+                .then((d) => setPastBills(d.estimates || []))
+                .finally(() => setPastBillsLoading(false));
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 text-xs font-bold hover:bg-slate-50"
+          >
+            Past Bills
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              generateJewelleryA4Pdf({
+                shopName: profile?.businessName || "Jewellery Store",
+                shopAddress: profile?.businessAddress,
+                shopPhone: profile?.contactPersonPhone,
+                estimate: {
+                  billNumber: savedEstimate?.billNumber || "JWL/PREVIEW",
+                  createdAt: savedEstimate?.createdAt,
+                  customerName: customerName || "Walk-in Customer",
+                  customerPhone,
+                  ...rates,
+                  ...summary,
+                  oldGoldBalance,
+                  oldSilverBalance,
+                  oldCashBalance,
+                  jamaGoldWeight,
+                  jamaSilverWeight,
+                  cashJama,
+                  totalExchangeValue,
+                  netPayableAmount,
+                  notes,
+                  items: calculatedItems,
+                  exchangeItems: calculatedExchangeItems,
+                },
+              });
+              toast.success("A4 PDF downloaded");
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
+          >
+            <Download size={14} /> Download PDF (A4)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPaperSize("A4");
+              setTimeout(() => window.print(), 100);
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+          >
+            <Printer size={14} /> Print A4
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPaperSize("80mm");
+              setTimeout(() => window.print(), 100);
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
+          >
+            <Printer size={14} /> Print 3 Inch
+          </button>
           <button
             type="button"
             onClick={() => window.print()}
@@ -635,6 +744,149 @@ export default function JewelleryEstimatePage() {
         </div>
       </div>
 
+      {/* Old Gold / Silver Exchange Section */}
+      <div className="bg-white border border-amber-200 rounded-2xl p-4 space-y-3 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-black uppercase tracking-wider text-amber-800">
+              Old Gold / Silver Exchange (Submitted Metal)
+            </h2>
+            <p className="text-[11px] text-slate-500">
+              Submitted old metal is valued at the selected rate and deducted from the final bill.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleAddExchangeItem}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
+          >
+            <Plus size={14} /> Add Old Gold / Silver Exchange
+          </button>
+        </div>
+
+        {calculatedExchangeItems.length > 0 && (
+          <div className="space-y-2">
+            {calculatedExchangeItems.map((ex, idx) => (
+              <div
+                key={idx}
+                className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-2 items-end bg-amber-50/50 border border-amber-200/80 rounded-xl p-2.5"
+              >
+                <div className="col-span-2 sm:col-span-2">
+                  <label className="text-[10px] font-bold text-slate-500 block">Description</label>
+                  <input
+                    type="text"
+                    value={exchangeItems[idx].itemName}
+                    onChange={(e) => {
+                      const next = [...exchangeItems];
+                      next[idx] = { ...next[idx], itemName: e.target.value };
+                      setExchangeItems(next);
+                    }}
+                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500 block">Metal</label>
+                  <select
+                    value={exchangeItems[idx].metalType}
+                    onChange={(e) => {
+                      const metal = e.target.value as MetalType;
+                      const next = [...exchangeItems];
+                      next[idx] = {
+                        ...next[idx],
+                        metalType: metal,
+                        rate: metal === "GOLD" ? rates.goldRate : rates.silverRate,
+                        rateUnit: (metal === "GOLD" ? rates.goldRateUnit : rates.silverRateUnit) as ExchangeRateUnit,
+                      };
+                      setExchangeItems(next);
+                    }}
+                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold"
+                  >
+                    <option value="GOLD">Gold</option>
+                    <option value="SILVER">Silver</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500 block">Gross (g)</label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    value={exchangeItems[idx].grossWeight}
+                    onChange={(e) => {
+                      const next = [...exchangeItems];
+                      next[idx] = { ...next[idx], grossWeight: Number(e.target.value) };
+                      setExchangeItems(next);
+                    }}
+                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500 block">Less (g)</label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    value={exchangeItems[idx].lessWeight}
+                    onChange={(e) => {
+                      const next = [...exchangeItems];
+                      next[idx] = { ...next[idx], lessWeight: Number(e.target.value) };
+                      setExchangeItems(next);
+                    }}
+                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500 block">Tunch %</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={exchangeItems[idx].tunch}
+                    onChange={(e) => {
+                      const next = [...exchangeItems];
+                      next[idx] = { ...next[idx], tunch: Number(e.target.value) };
+                      setExchangeItems(next);
+                    }}
+                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500 block">Rate (₹)</label>
+                  <input
+                    type="number"
+                    value={exchangeItems[idx].rate}
+                    onChange={(e) => {
+                      const next = [...exchangeItems];
+                      next[idx] = { ...next[idx], rate: Number(e.target.value) };
+                      setExchangeItems(next);
+                    }}
+                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                  />
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] font-bold text-slate-500">Fine: {ex.fineWeight.toFixed(3)}g</div>
+                  <div className="text-xs font-black text-emerald-700">-₹{ex.exchangeValue.toFixed(2)}</div>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setExchangeItems((prev) => prev.filter((_, i) => i !== idx))}
+                    className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+            <div className="flex justify-between items-center pt-2 border-t border-amber-200 text-xs font-black">
+              <span className="text-slate-700">Total Old Gold/Silver Exchange Credit:</span>
+              <span className="text-emerald-700">-₹{totalExchangeValue.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between items-center text-sm font-black">
+              <span className="text-slate-900">Net Payable After Exchange:</span>
+              <span className="text-slate-900">₹{netPayableAmount.toFixed(2)}</span>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Live Print Preview */}
       <div className="pt-4">
         <JewelleryPrintTemplate
@@ -657,9 +909,87 @@ export default function JewelleryEstimatePage() {
             cashJama,
             notes,
             items: calculatedItems,
+            exchangeItems: calculatedExchangeItems,
+            totalExchangeValue,
+            netPayableAmount,
           }}
         />
       </div>
+
+      {/* Past Bills Modal */}
+      {showPastBills && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-4xl max-h-[85vh] flex flex-col p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black text-slate-900">Past Jewellery Bills &amp; Estimates</h3>
+              <button
+                type="button"
+                onClick={() => setShowPastBills(false)}
+                className="px-3 py-1 rounded-lg border border-slate-200 text-xs font-bold"
+              >
+                Close
+              </button>
+            </div>
+            <input
+              type="text"
+              value={pastBillsSearch}
+              onChange={(e) => setPastBillsSearch(e.target.value)}
+              placeholder="Search by bill number, customer name, or phone..."
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+            />
+            <div className="overflow-y-auto flex-1 space-y-2">
+              {pastBillsLoading ? (
+                <div className="py-8 text-center text-xs text-slate-500">Loading past bills...</div>
+              ) : (
+                pastBills
+                  .filter((b) =>
+                    `${b.billNumber} ${b.customerName} ${b.customerPhone || ""}`
+                      .toLowerCase()
+                      .includes(pastBillsSearch.toLowerCase())
+                  )
+                  .map((b) => (
+                    <div
+                      key={b.id}
+                      className="border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50"
+                    >
+                      <div>
+                        <div className="text-sm font-bold text-slate-900">
+                          {b.billNumber} — {b.customerName}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {new Date(b.createdAt).toLocaleString("en-IN")} · {b.customerPhone || "No phone"}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="text-right text-xs">
+                          <div className="font-bold text-slate-900">Total: ₹{Number(b.finalAmount || 0).toFixed(2)}</div>
+                          {Number(b.totalExchangeValue || 0) > 0 && (
+                            <div className="text-emerald-700 font-bold">
+                              Exchange: -₹{Number(b.totalExchangeValue).toFixed(2)}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSavedEstimate(b);
+                            setCustomerName(b.customerName || "");
+                            setCustomerPhone(b.customerPhone || "");
+                            setShowPastBills(false);
+                            toast.success(`Loaded ${b.billNumber} for preview/print`);
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold"
+                        >
+                          Load / Print
+                        </button>
+                      </div>
+                    </div>
+                  ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

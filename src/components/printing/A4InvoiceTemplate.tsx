@@ -318,7 +318,21 @@ export const A4InvoiceTemplate: React.FC<A4InvoiceProps> = (props) => {
             )}
             <div className="flex justify-between items-center">
               <span className="text-slate-600 font-normal">Payment Mode</span>
-              <span className="font-bold text-black uppercase">{paymentMode}</span>
+              <span className="font-bold text-black uppercase">
+                {["PENDING", "UNPAID"].includes((paymentStatus || "").toUpperCase().trim())
+                  ? "PENDING"
+                  : paymentMode}
+              </span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-slate-600 font-normal">Payment Status</span>
+              {["PENDING", "UNPAID"].includes((paymentStatus || "").toUpperCase().trim()) ? (
+                <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-black uppercase text-[9px] border border-rose-300">
+                  UNPAID (Payment Pending)
+                </span>
+              ) : (
+                <span className="font-bold text-emerald-700 uppercase">{paymentStatus}</span>
+              )}
             </div>
             {taxActive && (
               <div className="flex justify-between items-center">

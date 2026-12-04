@@ -151,6 +151,7 @@ const navGroups = [
       { icon: <Gem size={18} />, label: "Jewellery Estimates", href: "/dashboard/jewellery/select" },
       { icon: <Package size={18} />, label: "Jewellery Items", href: "/dashboard/jewellery/items" },
       { icon: <Receipt size={18} />, label: "Jewellery Ledger", href: "/dashboard/jewellery/ledger" },
+      { icon: <TrendingUp size={18} />, label: "Jewellery Reports", href: "/dashboard/jewellery/reports" },
     ]
   },
   {
@@ -1047,6 +1048,7 @@ export default function Sidebar({ profile, isMobile = false, onClose }: { profil
             if (item.label === "Jewellery Estimates" && !activeProfile?.jewelleryManagement) return false;
             if (item.label === "Jewellery Items" && !activeProfile?.jewelleryManagement) return false;
             if (item.label === "Jewellery Ledger" && !activeProfile?.jewelleryManagement) return false;
+            if (item.label === "Jewellery Reports" && !activeProfile?.jewelleryManagement) return false;
             if (item.label === "Hotel Room Stay" && !hotelManagementEnabled) return false;
 
             // 2. Global Admin Bypass - Show everything else to administrators

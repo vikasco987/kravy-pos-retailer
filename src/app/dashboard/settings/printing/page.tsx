@@ -33,6 +33,7 @@ const defaults: any = {
     showGreetings: true,
     showAmountInWords: true,
     showPaymentStatus: true,
+    allowUnpaidBillPrinting: false,
     showFoodTypeSuffix: true,
     showSubtotal: true,
     showItemDivider: true,
@@ -765,6 +766,7 @@ export default function PrintingSettings() {
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-4">
                             <SettingToggle icon={Receipt} label="Payment Info" sKey="showPaymentStatus" desc="Mode & Status" color="bg-blue-600" />
+                            <SettingToggle icon={Clock} label="Allow Unpaid Bill Printing" sKey="allowUnpaidBillPrinting" desc="Print bills before receiving payment" color="bg-amber-600" />
                             <SettingToggle icon={MessageSquare} label="Greetings" sKey="showGreetings" desc="Thank you message" color="bg-teal-500" />
                             <SettingToggle icon={MessageSquare} label="Visit Again" sKey="showVisitAgain" desc="Greeting footer line" color="bg-slate-600" />
                             <SettingToggle icon={Zap} label="Powered By" sKey="showPoweredBy" desc="Kravy branding line" color="bg-violet-600" />

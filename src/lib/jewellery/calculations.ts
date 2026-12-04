@@ -217,3 +217,70 @@ export function calculateEstimateSummary(
     optionalTotalValuationInRupees,
   };
 }
+
+export type ExchangeRateUnit = "PER_GRAM" | "PER_10G" | "PER_KG";
+
+export interface JewelleryExchangeInput {
+  metalType: MetalType;
+  itemName: string;
+  grossWeight: number;
+  lessWeight: number;
+  tunch: number;
+  rate: number;
+  rateUnit: ExchangeRateUnit;
+  deductionPercent?: number;
+  deductionAmount?: number;
+  notes?: string;
+  receivedDate?: string;
+}
+
+export interface CalculatedExchangeItem extends JewelleryExchangeInput {
+  netWeight: number;
+  fineWeight: number;
+  ratePerGram: number;
+  grossExchangeValue: number;
+  deductionApplied: number;
+  exchangeValue: number;
+}
+
+export function normalizeExchangeRatePerGram(rate: number, unit: ExchangeRateUnit): number {
+  const r = Math.max(0, Number(rate) || 0);
+  if (unit === "PER_10G") return r / 10;
+  if (unit === "PER_KG") return r / 1000;
+  return r;
+}
+
+export function calculateExchangeItem(
+  input: JewelleryExchangeInput,
+  precision: number = 3
+): CalculatedExchangeItem {
+  const gross = Math.max(0, Number(input.grossWeight) || 0);
+  const less = Math.max(0, Number(input.lessWeight) || 0);
+  const netWeight = roundTo(Math.max(0, gross - less), precision);
+  const tunch = Math.max(0, Math.min(100, Number(input.tunch) || 0));
+  const fineWeight = roundTo(netWeight * (tunch / 100), precision);
+  const ratePerGram = normalizeExchangeRatePerGram(input.rate, input.rateUnit);
+  const grossExchangeValue = roundTo(fineWeight * ratePerGram, 2);
+
+  const dedPct = Math.max(0, Number(input.deductionPercent) || 0);
+  const dedAmt = Math.max(0, Number(input.deductionAmount) || 0);
+  const deductionApplied =
+    dedPct > 0
+      ? roundTo(grossExchangeValue * (dedPct / 100), 2)
+      : roundTo(dedAmt, 2);
+
+  const exchangeValue = roundTo(Math.max(0, grossExchangeValue - deductionApplied), 2);
+
+  return {
+    ...input,
+    grossWeight: roundTo(gross, precision),
+    lessWeight: roundTo(less, precision),
+    netWeight,
+    tunch,
+    fineWeight,
+    ratePerGram: roundTo(ratePerGram, 4),
+    grossExchangeValue,
+    deductionApplied,
+    exchangeValue,
+  };
+}

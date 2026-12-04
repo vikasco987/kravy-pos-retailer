@@ -358,6 +358,7 @@ export async function POST(request: Request) {
     if (body.posPreviewEnabled !== undefined) updateData.posPreviewEnabled = b(body.posPreviewEnabled);
     if (body.posKotEnabled !== undefined) updateData.posKotEnabled = b(body.posKotEnabled);
     if (body.enableFuelBilling !== undefined) updateData.enableFuelBilling = b(body.enableFuelBilling);
+    if (body.allowUnpaidBillPrinting !== undefined) updateData.allowUnpaidBillPrinting = b(body.allowUnpaidBillPrinting);
 
     // ✅ MISC SETTINGS
     if (body.gstType !== undefined) updateData.gstType = s(body.gstType);
@@ -371,6 +372,7 @@ export async function POST(request: Request) {
     if (body.loyaltyPointRatio !== undefined) updateData.loyaltyPointRatio = n(body.loyaltyPointRatio);
     if (body.loyaltyMinRedeem !== undefined) updateData.loyaltyMinRedeem = n(body.loyaltyMinRedeem);
     if (body.enableFuelBilling !== undefined) updateData.enableFuelBilling = b(body.enableFuelBilling);
+    if (body.allowUnpaidBillPrinting !== undefined) updateData.allowUnpaidBillPrinting = b(body.allowUnpaidBillPrinting);
     if (body.enableHotelManagement !== undefined) updateData.enableHotelManagement = b(body.enableHotelManagement);
     if (body.enableLoyaltyProgram !== undefined) updateData.enableLoyaltyProgram = b(body.enableLoyaltyProgram);
     if (body.loyaltyMinOrderAmount !== undefined) updateData.loyaltyMinOrderAmount = n(body.loyaltyMinOrderAmount);
