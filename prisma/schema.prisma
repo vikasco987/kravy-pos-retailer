@@ -1166,7 +1166,7 @@ model JewelleryEstimate {
   goldRateUnit     String                  @default("PER_10G")
   silverRate       Float                   @default(0)
   silverRateUnit   String                  @default("PER_KG")
-  rateSnapshotAt   DateTime                @default(now())
+  rateSnapshotAt            DateTime?               @default(now())
   totalGoldFine    Float                   @default(0)
   totalSilverFine  Float                   @default(0)
   totalLabour      Float                   @default(0)
