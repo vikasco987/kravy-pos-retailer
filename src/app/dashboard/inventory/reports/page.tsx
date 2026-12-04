@@ -1,5 +1,5 @@
-'use client';
-
+"use client";
+import { useCurrency } from "@/lib/currency-context";
 import React, { useState, useEffect } from 'react';
 import { 
   BarChart3, 
@@ -40,6 +40,8 @@ interface Item {
 }
 
 export default function InventoryReportsPage() {
+  const { currencySymbol: sym } = useCurrency();
+
   const [materials, setMaterials] = useState<Material[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -95,9 +97,6 @@ export default function InventoryReportsPage() {
       {/* Header */}
       <div className="sticky top-0 z-30 bg-[var(--kravy-bg-alt)]/80 backdrop-blur-xl border-b border-[var(--kravy-border)] px-6 py-4 flex items-center justify-between no-print">
         <div className="flex items-center gap-4">
-          <Link href="/dashboard/inventory" className="p-2 hover:bg-[var(--kravy-bg)] rounded-xl transition-all text-[var(--kravy-text-muted)]">
-            <ArrowLeft size={20} />
-          </Link>
           <div>
             <h1 className="text-xl font-black text-[var(--kravy-text-primary)] flex items-center gap-2">
               <BarChart3 className="text-[var(--kravy-brand)]" />
@@ -130,14 +129,14 @@ export default function InventoryReportsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard 
             title="Material Valuation" 
-            value={`₹${totalMaterialValuation.toLocaleString()}`} 
+            value={`${sym}${totalMaterialValuation.toLocaleString()}`} 
             icon={<DollarSign size={20} />} 
             color="bg-emerald-500" 
             subtitle="Total value of raw stock"
           />
           <StatCard 
             title="Product Valuation" 
-            value={`₹${totalItemValuation.toLocaleString()}`} 
+            value={`${sym}${totalItemValuation.toLocaleString()}`} 
             icon={<TrendingUp size={20} />} 
             color="bg-blue-500" 
             subtitle="Value at selling price"
@@ -245,7 +244,7 @@ export default function InventoryReportsPage() {
                         {status}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-sm font-black text-[var(--kravy-text-primary)]">₹{(m.stock * (m.purchasePrice || 0)).toLocaleString()}</td>
+                    <td className="px-6 py-4 text-sm font-black text-[var(--kravy-text-primary)]">{sym}{(m.stock * (m.purchasePrice || 0)).toLocaleString()}</td>
                   </tr>
                 );
               }}
@@ -270,7 +269,7 @@ export default function InventoryReportsPage() {
                         {status}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-sm font-black text-[var(--kravy-text-primary)]">₹{(i.currentStock * (i.sellingPrice || 0)).toLocaleString()}</td>
+                    <td className="px-6 py-4 text-sm font-black text-[var(--kravy-text-primary)]">{sym}{(i.currentStock * (i.sellingPrice || 0)).toLocaleString()}</td>
                   </tr>
                 );
               }}

@@ -338,6 +338,8 @@ export default function BusinessProfileForm({
                   ? "Service / Salon / Repair Center"
                   : watchedValues.businessType === "fuel"
                   ? "Fuel Pump / Petrol Station"
+                  : watchedValues.businessType === "jewellery"
+                  ? "Jewellery Store / Gold & Silver"
                   : "Select Business Type"}
               </span>
               <ChevronDown
@@ -361,6 +363,7 @@ export default function BusinessProfileForm({
                     { value: "general", label: "General Store / Wholesale / Trade" },
                     { value: "service", label: "Service / Salon / Repair Center" },
                     { value: "fuel", label: "Fuel Pump / Petrol Station" },
+                    { value: "jewellery", label: "Jewellery Store / Gold & Silver" },
                   ].map((opt) => {
                     const isSelected = (watchedValues.businessType || "") === opt.value;
                     return (

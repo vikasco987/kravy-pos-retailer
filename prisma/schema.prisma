@@ -469,6 +469,7 @@ model BusinessProfile {
   taxInclusive         Boolean @default(false)
   servedStatusLabel    String  @default("SERVED")
   enableFuelBilling    Boolean @default(false)
+  jewelleryManagement  Boolean @default(false)
 
 
   // ✅ Customer Data Requirement Settings
@@ -1134,4 +1135,149 @@ model GmailConnection {
   lastEmailId    String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+}
+
+//////////////////////////////////////////////////
+// ISOLATED JEWELLERY MANAGEMENT MODULE
+//////////////////////////////////////////////////
+
+model JewellerySettings {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  clerkUserId     String   @unique
+  goldRate        Float    @default(0)
+  goldRateUnit    String   @default("PER_10G") // "PER_10G"
+  silverRate      Float    @default(0)
+  silverRateUnit  String   @default("PER_KG")  // "PER_10G" | "PER_KG"
+  weightPrecision Int      @default(3)
+  defaultPaper    String   @default("A5")      // "58mm" | "80mm" | "A5" | "A4"
+  updatedAt       DateTime @updatedAt
+  createdAt       DateTime @default(now())
+}
+
+model JewelleryEstimate {
+  id               String                  @id @default(auto()) @map("_id") @db.ObjectId
+  clerkUserId      String
+  billNumber       String
+  partyId          String?                 @db.ObjectId
+  customerName     String
+  customerPhone    String?
+  goldRate         Float                   @default(0)
+  goldRateUnit     String                  @default("PER_10G")
+  silverRate       Float                   @default(0)
+  silverRateUnit   String                  @default("PER_KG")
+  rateSnapshotAt   DateTime                @default(now())
+  totalGoldFine    Float                   @default(0)
+  totalSilverFine  Float                   @default(0)
+  totalLabour      Float                   @default(0)
+  openingBalanceDate DateTime?
+  oldGoldBalance   Float                   @default(0)
+  oldSilverBalance Float                   @default(0)
+  oldCashBalance   Float                   @default(0)
+  jamaGoldWeight   Float                   @default(0)
+  jamaSilverWeight Float                   @default(0)
+  cashJama         Float                   @default(0)
+  finalAmount      Float                   @default(0)
+  bakiGold         Float                   @default(0)
+  bakiSilver       Float                   @default(0)
+  bakiCash         Float                   @default(0)
+  notes            String?
+  status           String                  @default("ESTIMATE") // "ESTIMATE" | "SETTLED" | "CANCELLED"
+  items            JewelleryEstimateItem[]
+  jamaEntries      JewelleryJamaEntry[]
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  @@index([clerkUserId, createdAt(sort: Desc)])
+  @@index([clerkUserId, partyId])
+}
+
+model JewelleryEstimateItem {
+  id           String            @id @default(auto()) @map("_id") @db.ObjectId
+  estimateId   String            @db.ObjectId
+  estimate     JewelleryEstimate @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  itemName     String
+  metalType    String            // "GOLD" | "SILVER"
+  grossWeight  Float             @default(0)
+  lessWeight   Float             @default(0)
+  netWeight    Float             @default(0)
+  tunch        Float             @default(100)
+  fineWeight   Float             @default(0)
+  labourType   String            @default("PER_GRAM") // "PER_GRAM" | "FIXED" | "PERCENT"
+  labourRate   Float             @default(0)
+  labourAmount Float             @default(0)
+  labCharge    Float             @default(0) // Separate configurable Lab. column
+  customAmount Float             @default(0) // Separate configurable Item Amount column
+  rateApplied  Float             @default(0)
+  metalAmount  Float             @default(0)
+  itemAmount   Float             @default(0)
+}
+
+model JewelleryJamaEntry {
+  id              String            @id @default(auto()) @map("_id") @db.ObjectId
+  estimateId      String            @db.ObjectId
+  estimate        JewelleryEstimate @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  jamaType        String            // "GOLD_JAMA" | "SILVER_JAMA" | "JEWAR_WAPAS" | "KACHA_SONA"
+  metalType       String            @default("GOLD") // "GOLD" | "SILVER"
+  itemName        String?
+  grossWeight     Float             @default(0)
+  lessWeight      Float             @default(0)
+  netWeight       Float             @default(0)
+  tunch           Float             @default(100)
+  fineWeight      Float             @default(0)
+  transactionDate DateTime          @default(now())
+}
+
+model JewelleryLedger {
+  id                   String   @id @default(auto()) @map("_id") @db.ObjectId
+  clerkUserId          String
+  partyId              String   @db.ObjectId
+  estimateId           String?  @db.ObjectId
+  transactionId        String
+  transactionType      String   // "ESTIMATE_DEBIT" | "JAMA_CREDIT" | "CASH_PAYMENT" | "ADJUSTMENT"
+  direction            String   // "DEBIT" | "CREDIT"
+  goldWeight           Float    @default(0)
+  silverWeight         Float    @default(0)
+  cashAmount           Float    @default(0)
+  runningGoldBalance   Float    @default(0)
+  runningSilverBalance Float    @default(0)
+  runningCashBalance   Float    @default(0)
+  notes                String?
+  createdBy            String?
+  createdAt            DateTime @default(now())
+
+  @@unique([clerkUserId, transactionId])
+  @@index([clerkUserId, partyId, createdAt(sort: Desc)])
+}
+
+model JewelleryCategory {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  clerkUserId String
+  name        String
+  imageUrl    String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([clerkUserId, name])
+  @@index([clerkUserId, sortOrder])
+}
+
+model JewelleryItemMaster {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  clerkUserId       String
+  itemName          String
+  sku               String?
+  imageUrl          String?
+  description       String?
+  category          String   @default("Other Items")
+  metalType         String   @default("GOLD") // "GOLD" | "SILVER"
+  defaultTunch      Float    @default(91.6)
+  defaultLabourType String   @default("PER_GRAM") // "PER_GRAM" | "FIXED" | "PERCENT"
+  defaultLabourRate Float    @default(0)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([clerkUserId, itemName])
 }

@@ -246,7 +246,12 @@ export async function POST(request: Request) {
     if (body.offlineMessage !== undefined) updateData.offlineMessage = s(body.offlineMessage);
 
     // Basic Info
-    if (body.businessType !== undefined) updateData.businessType = s(body.businessType);
+    if (body.businessType !== undefined) {
+      updateData.businessType = s(body.businessType);
+      if (body.businessType === "jewellery") {
+        updateData.jewelleryManagement = true;
+      }
+    }
     if (body.businessName !== undefined) updateData.businessName = s(body.businessName);
     if (body.businessTagline !== undefined || body.businessTagLine !== undefined) {
       updateData.businessTagLine = s(body.businessTagline ?? body.businessTagLine);

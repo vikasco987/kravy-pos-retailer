@@ -8,6 +8,7 @@ import { useTheme } from "./ThemeProvider";
 import { useProfileCache } from "@/hooks/useProfileCache";
 import { performLogout } from "@/lib/logout";
 import { getBusinessMode } from "@/config/business-mode";
+import { resolveBusinessCategory, isRouteAllowedForCategory } from "@/config/business-modules";
 
 import {
   LayoutGrid,
@@ -147,6 +148,9 @@ const navGroups = [
       { icon: <LayoutGrid size={18} />, label: "Counters & QR Manager", href: "/dashboard/tables" },
       { icon: <Receipt size={18} />, label: "Past Bills / History", href: "/dashboard/billing" },
       { icon: <Fuel size={18} />, label: "Fuel Billing", href: "/dashboard/fuel" },
+      { icon: <Gem size={18} />, label: "Jewellery Estimates", href: "/dashboard/jewellery/select" },
+      { icon: <Package size={18} />, label: "Jewellery Items", href: "/dashboard/jewellery/items" },
+      { icon: <Receipt size={18} />, label: "Jewellery Ledger", href: "/dashboard/jewellery/ledger" },
     ]
   },
   {
@@ -562,6 +566,7 @@ export default function Sidebar({ profile, isMobile = false, onClose }: { profil
   const loadingRole = authLoading;  const { profile: cachedProfile } = useProfileCache();
   const activeProfile = profile || cachedProfile;
   const businessMode = getBusinessMode(activeProfile?.businessType);
+  const businessCategory = resolveBusinessCategory(activeProfile?.businessType, activeProfile?.jewelleryManagement);
 
   useEffect(() => {
     // Prefer the prop if passed, otherwise fallback to cache
@@ -1031,11 +1036,17 @@ export default function Sidebar({ profile, isMobile = false, onClose }: { profil
               }
             }
 
-            // 1. Application-wide Feature Flags (Controlled by profile settings)
+            // 1. Business Category Isolation (Jewellery / Retail / Restaurant)
+            if (!isRouteAllowedForCategory(item.href, businessCategory)) return false;
+
+            // 2. Application-wide Feature Flags (Controlled by profile settings)
             if (item.label === "GST Reports" && !taxEnabled) return false;
             if (item.label === "AI Menu Scraper" && !aiScraperEnabled) return false;
             if (item.label === "Excel Bulk Import" && !excelImportEnabled) return false;
             if (item.label === "Fuel Billing" && !fuelBillingEnabled) return false;
+            if (item.label === "Jewellery Estimates" && !activeProfile?.jewelleryManagement) return false;
+            if (item.label === "Jewellery Items" && !activeProfile?.jewelleryManagement) return false;
+            if (item.label === "Jewellery Ledger" && !activeProfile?.jewelleryManagement) return false;
             if (item.label === "Hotel Room Stay" && !hotelManagementEnabled) return false;
 
             // 2. Global Admin Bypass - Show everything else to administrators

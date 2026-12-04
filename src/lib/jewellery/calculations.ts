@@ -1,0 +1,219 @@
+/**
+ * Isolated Jewellery Calculation Engine
+ * Decimal-safe weight, purity (tunch), rate, labour, Jama & Baki calculations.
+ * Completely independent from Retail/Restaurant billing engines.
+ */
+
+export type MetalType = "GOLD" | "SILVER";
+export type RateUnit = "PER_10G" | "PER_KG";
+export type LabourType = "PER_GRAM" | "FIXED" | "PERCENT";
+
+export interface JewelleryRateConfig {
+  goldRate: number;
+  goldRateUnit: RateUnit;
+  silverRate: number;
+  silverRateUnit: RateUnit;
+  weightPrecision: number;
+}
+
+export type JamaTransactionType = "GOLD_JAMA" | "SILVER_JAMA" | "JEWAR_WAPAS" | "KACHA_SONA";
+
+export interface JewelleryJamaInput {
+  jamaType: JamaTransactionType;
+  metalType: MetalType;
+  itemName?: string;
+  grossWeight: number;
+  lessWeight: number;
+  tunch: number;
+  transactionDate?: string;
+}
+
+export interface CalculatedJamaEntry extends JewelleryJamaInput {
+  netWeight: number;
+  fineWeight: number;
+}
+
+export function calculateJamaEntry(
+  input: JewelleryJamaInput,
+  precision: number = 3
+): CalculatedJamaEntry {
+  const gross = Math.max(0, Number(input.grossWeight) || 0);
+  const less = Math.max(0, Number(input.lessWeight) || 0);
+  const netWeight = roundTo(Math.max(0, gross - less), precision);
+  const tunch = Math.max(0, Number(input.tunch) || 0);
+  const fineWeight = roundTo(netWeight * (tunch / 100), precision);
+
+  return {
+    ...input,
+    grossWeight: roundTo(gross, precision),
+    lessWeight: roundTo(less, precision),
+    netWeight,
+    tunch,
+    fineWeight,
+  };
+}
+
+export interface JewelleryItemInput {
+  itemName: string;
+  metalType: MetalType;
+  grossWeight: number;
+  lessWeight: number;
+  tunch: number;
+  labourType: LabourType;
+  labourRate: number;
+  labCharge?: number;
+  customAmount?: number;
+  customRate?: number;
+}
+
+export interface CalculatedJewelleryItem extends JewelleryItemInput {
+  netWeight: number;
+  fineWeight: number;
+  ratePerGram: number;
+  metalAmount: number;
+  labourAmount: number;
+  itemAmount: number;
+}
+
+export function roundTo(value: number, decimals: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const factor = Math.pow(10, decimals);
+  return Math.round((value + Number.EPSILON) * factor) / factor;
+}
+
+export function getRatePerGram(rate: number, unit: RateUnit): number {
+  if (!Number.isFinite(rate) || rate <= 0) return 0;
+  return unit === "PER_KG" ? rate / 1000 : rate / 10;
+}
+
+export function calculateJewelleryItem(
+  input: JewelleryItemInput,
+  rates: JewelleryRateConfig
+): CalculatedJewelleryItem {
+  const precision = rates.weightPrecision ?? 3;
+  const gross = Math.max(0, Number(input.grossWeight) || 0);
+  const less = Math.max(0, Number(input.lessWeight) || 0);
+  const netWeight = roundTo(Math.max(0, gross - less), precision);
+  const tunch = Math.max(0, Number(input.tunch) || 0);
+  const fineWeight = roundTo(netWeight * (tunch / 100), precision);
+
+  const activeRate =
+    input.customRate !== undefined && input.customRate > 0
+      ? input.customRate
+      : input.metalType === "GOLD"
+      ? rates.goldRate
+      : rates.silverRate;
+
+  const activeUnit =
+    input.metalType === "GOLD" ? rates.goldRateUnit : rates.silverRateUnit;
+
+  const ratePerGram = getRatePerGram(activeRate, activeUnit);
+  const metalAmount = roundTo(fineWeight * ratePerGram, 2);
+
+  let labourAmount = 0;
+  const lRate = Math.max(0, Number(input.labourRate) || 0);
+  if (input.labourType === "PER_GRAM") {
+    labourAmount = roundTo(netWeight * lRate, 2);
+  } else if (input.labourType === "FIXED") {
+    labourAmount = roundTo(lRate, 2);
+  } else if (input.labourType === "PERCENT") {
+    labourAmount = roundTo(metalAmount * (lRate / 100), 2);
+  }
+
+  const itemAmount = roundTo(metalAmount + labourAmount, 2);
+
+  return {
+    ...input,
+    grossWeight: roundTo(gross, precision),
+    lessWeight: roundTo(less, precision),
+    netWeight,
+    tunch,
+    fineWeight,
+    ratePerGram: roundTo(ratePerGram, 2),
+    metalAmount,
+    labourAmount,
+    itemAmount,
+  };
+}
+
+export interface EstimateSummaryInput {
+  items: CalculatedJewelleryItem[];
+  oldGoldBalance: number;
+  oldSilverBalance: number;
+  oldCashBalance: number;
+  jamaGoldWeight: number;
+  jamaSilverWeight: number;
+  cashJama: number;
+  rates: JewelleryRateConfig;
+}
+
+export interface EstimateSummaryResult {
+  totalGoldFine: number;
+  totalSilverFine: number;
+  totalLabour: number;
+  totalMetalAmount: number;
+  finalAmount: number;
+  bakiGold: number;
+  bakiSilver: number;
+  bakiCash: number;
+  optionalTotalValuationInRupees: number;
+}
+
+export function calculateEstimateSummary(
+  input: EstimateSummaryInput
+): EstimateSummaryResult {
+  const precision = input.rates.weightPrecision ?? 3;
+
+  let totalGoldFine = 0;
+  let totalSilverFine = 0;
+  let totalLabour = 0;
+  let totalMetalAmount = 0;
+
+  for (const item of input.items) {
+    if (item.metalType === "GOLD") totalGoldFine += item.fineWeight;
+    else totalSilverFine += item.fineWeight;
+    totalLabour += item.labourAmount;
+    totalMetalAmount += item.metalAmount;
+  }
+
+  totalGoldFine = roundTo(totalGoldFine, precision);
+  totalSilverFine = roundTo(totalSilverFine, precision);
+  totalLabour = roundTo(totalLabour, 2);
+  totalMetalAmount = roundTo(totalMetalAmount, 2);
+
+  // Independent 3-balance tracking (Gold g, Silver g, Cash ₹)
+  const bakiGold = roundTo(
+    (Number(input.oldGoldBalance) || 0) + totalGoldFine - (Number(input.jamaGoldWeight) || 0),
+    precision
+  );
+  const bakiSilver = roundTo(
+    (Number(input.oldSilverBalance) || 0) + totalSilverFine - (Number(input.jamaSilverWeight) || 0),
+    precision
+  );
+
+  // Cash bill = Total Labour + Old Cash Balance (metal is tracked in g, or valued optionally)
+  const finalAmount = roundTo(totalMetalAmount + totalLabour, 2);
+  const bakiCash = roundTo(
+    (Number(input.oldCashBalance) || 0) + totalLabour - (Number(input.cashJama) || 0),
+    2
+  );
+
+  const goldPerGram = getRatePerGram(input.rates.goldRate, input.rates.goldRateUnit);
+  const silverPerGram = getRatePerGram(input.rates.silverRate, input.rates.silverRateUnit);
+  const optionalTotalValuationInRupees = roundTo(
+    bakiCash + bakiGold * goldPerGram + bakiSilver * silverPerGram,
+    2
+  );
+
+  return {
+    totalGoldFine,
+    totalSilverFine,
+    totalLabour,
+    totalMetalAmount,
+    finalAmount,
+    bakiGold,
+    bakiSilver,
+    bakiCash,
+    optionalTotalValuationInRupees,
+  };
+}

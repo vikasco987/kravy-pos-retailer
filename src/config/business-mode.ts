@@ -17,6 +17,7 @@ export type BusinessType =
   | "general"      // General Store, Wholesale, Stationery, Hardware
   | "service"      // Salon, Spa, Repair, Auto Services
   | "fuel"         // Petrol Pump, Fuel Station
+  | "jewellery"    // Jewellery, Bullion, Gold & Silver
   | "food";        // Business, Cafe, Bakery (Legacy / Optional)
 
 export interface OrderStatusDetails {
@@ -343,6 +344,34 @@ export const BUSINESS_MODES: Record<BusinessType, BusinessModeConfig> = {
     },
     primaryBillingRoute: "/dashboard/fuel",
     defaultFloorTitle: "Fuel Dispensers & Stations",
+  },
+
+  jewellery: {
+    id: "jewellery",
+    label: "Jewellery & Bullion",
+    category: "retail",
+    terminology: {
+      unitSingular: "Counter",
+      unitPlural: "Counters",
+      catalog: "Jewellery Items",
+      orderTypeDining: "Counter Estimate",
+      orderTypeTakeaway: "Store Pickup",
+      orderTypeDelivery: "Insured Delivery",
+      customerAction: "Customer",
+    },
+    statusMap: RETAIL_STATUS_MAP,
+    features: {
+      showTableGrid: false,
+      showKOT: false,
+      showKDS: false,
+      showBarcodeFirst: false,
+      showStations: false,
+      showVariants: false,
+      showFuelBilling: false,
+      defaultTerminalView: "list",
+    },
+    primaryBillingRoute: "/dashboard/jewellery/select",
+    defaultFloorTitle: "Jewellery Counters",
   },
 
   food: {

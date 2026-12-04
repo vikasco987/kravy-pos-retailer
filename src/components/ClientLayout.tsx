@@ -18,6 +18,7 @@ import { CurrencyProvider } from "@/lib/currency-context";
 import SchemaDebugger from "@/components/SchemaDebugger";
 import DeveloperDebugPanel from "@/components/DeveloperDebugPanel";
 import { useProfileCache } from "@/hooks/useProfileCache";
+import { resolveBusinessCategory, isRouteAllowedForCategory } from "@/config/business-modules";
 import dynamic from "next/dynamic";
 
 const PrinterRecoveryModal = dynamic(
@@ -51,6 +52,15 @@ export default function ClientLayout({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const { profile, loading: profileLoading, invalidateCache } = useProfileCache();
+
+  // Category-based route isolation guard
+  useEffect(() => {
+    if (profileLoading || !profile || !pathname) return;
+    const category = resolveBusinessCategory(profile.businessType, profile.jewelleryManagement);
+    if (!isRouteAllowedForCategory(pathname, category)) {
+      router.replace("/dashboard");
+    }
+  }, [pathname, profile, profileLoading, router]);
   
   useEffect(() => {
     setIsApp(Capacitor.isNativePlatform());

@@ -21,7 +21,7 @@ interface WalletData {
 
 interface Transaction {
   id: string;
-  type: "CREDIT" | "DEBIT";
+  type: "CREDIT" | "DEBIT" | "ADMIN_CREDIT" | string;
   amount: number;
   credits: number;
   balanceAfter?: number;
@@ -231,6 +231,16 @@ export default function WhatsAppWalletSettings() {
 
   // Handle Send Test Message
   const handleSendTestMessage = async () => {
+    if (!isAdminUser) {
+      toast.error("Test messages are only accessible to System Administrators.");
+      return;
+    }
+
+    if (!wallet.autoBillEnabled) {
+      toast.error("WhatsApp Automation is currently Paused. Enable auto-billing first to test delivery.");
+      return;
+    }
+
     const clean = testPhone.trim().replace(/\D/g, "");
     if (!clean || clean.length < 10) {
       toast.error("Please enter a valid 10-digit WhatsApp number");
@@ -818,70 +828,94 @@ export default function WhatsAppWalletSettings() {
         </div>
       </div>
 
-      {/* ── Test Live Message Box ── */}
-      <div
-        style={{
-          background: "var(--color-card, #ffffff)",
-          border: "1px solid var(--color-border, #e5e7eb)",
-          borderRadius: 16,
-          padding: 20,
-          marginBottom: 24,
-          boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: 16,
-        }}
-      >
-        <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Send size={18} color="#25D366" />
-            <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>Test Real WhatsApp Bill Delivery</h3>
+      {/* ── Test Live Message Box (Strictly Admin-Only & Only when Automation is Enabled) ── */}
+      {isAdminUser && (
+        <div
+          style={{
+            background: "var(--color-card, #ffffff)",
+            border: "1px solid var(--color-border, #e5e7eb)",
+            borderRadius: 16,
+            padding: 20,
+            marginBottom: 24,
+            boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 16,
+            opacity: wallet.autoBillEnabled ? 1 : 0.65,
+          }}
+        >
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Send size={18} color="#25D366" />
+              <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>
+                Test Real WhatsApp Bill Delivery
+                <span
+                  style={{
+                    marginLeft: 8,
+                    fontSize: 10,
+                    textTransform: "uppercase",
+                    fontWeight: 800,
+                    padding: "2px 8px",
+                    borderRadius: 6,
+                    background: "#8b5cf618",
+                    color: "#8b5cf6",
+                    border: "1px solid #8b5cf640",
+                  }}
+                >
+                  Admin Only
+                </span>
+              </h3>
+            </div>
+            <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--color-text-secondary, #666)" }}>
+              {wallet.autoBillEnabled
+                ? "Send a sample formatted bill to your phone to verify Meta Cloud API and wallet deduction."
+                : "⚠️ Automation is currently Paused. Enable auto-billing above to activate test bill sending."}
+            </p>
           </div>
-          <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--color-text-secondary, #666)" }}>
-            Send a sample formatted bill to your phone to verify Meta Cloud API and wallet deduction.
-          </p>
-        </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <input
-            type="text"
-            placeholder="10-digit mobile number"
-            value={testPhone}
-            onChange={(e) => setTestPhone(e.target.value)}
-            style={{
-              padding: "8px 14px",
-              borderRadius: 8,
-              border: "1px solid var(--color-border, #ccc)",
-              background: "transparent",
-              color: "inherit",
-              fontSize: 13,
-              width: 200,
-            }}
-          />
-          <button
-            onClick={handleSendTestMessage}
-            disabled={sendingTest || !testPhone}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "8px 16px",
-              borderRadius: 8,
-              border: "none",
-              fontWeight: 700,
-              fontSize: 13,
-              cursor: (sendingTest || !testPhone) ? "not-allowed" : "pointer",
-              background: "#25D366",
-              color: "#fff",
-            }}
-          >
-            <Send size={14} />
-            {sendingTest ? "Sending..." : "Send Test Bill"}
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <input
+              type="text"
+              placeholder="10-digit mobile number"
+              value={testPhone}
+              disabled={!wallet.autoBillEnabled || sendingTest}
+              onChange={(e) => setTestPhone(e.target.value)}
+              style={{
+                padding: "8px 14px",
+                borderRadius: 8,
+                border: "1px solid var(--color-border, #ccc)",
+                background: !wallet.autoBillEnabled ? "rgba(0,0,0,0.05)" : "transparent",
+                color: "inherit",
+                fontSize: 13,
+                width: 200,
+                cursor: !wallet.autoBillEnabled ? "not-allowed" : "text",
+              }}
+            />
+            <button
+              onClick={handleSendTestMessage}
+              disabled={sendingTest || !testPhone || !wallet.autoBillEnabled}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "8px 16px",
+                borderRadius: 8,
+                border: "none",
+                fontWeight: 700,
+                fontSize: 13,
+                cursor: (sendingTest || !testPhone || !wallet.autoBillEnabled) ? "not-allowed" : "pointer",
+                background: wallet.autoBillEnabled ? "#25D366" : "#9ca3af",
+                color: "#fff",
+              }}
+            >
+              <Send size={14} />
+              {sendingTest ? "Sending..." : "Send Test Bill"}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ── Transaction History Table ── */}
       <div
@@ -916,7 +950,9 @@ export default function WhatsAppWalletSettings() {
               </thead>
               <tbody>
                 {transactions.map((txn) => {
-                  const isCredit = txn.type === "CREDIT";
+                  const isAdminCredit = txn.type === "ADMIN_CREDIT";
+                  const isAdminDeduct = txn.type === "ADMIN_DEDUCT";
+                  const isCredit = txn.type === "CREDIT" || isAdminCredit;
                   return (
                     <tr key={txn.id} style={{ borderBottom: "1px solid var(--color-border, #f3f4f6)" }}>
                       <td style={{ padding: "10px 10px", color: "var(--color-text-secondary, #777)", whiteSpace: "nowrap" }}>
@@ -933,16 +969,30 @@ export default function WhatsAppWalletSettings() {
                             display: "inline-flex",
                             alignItems: "center",
                             gap: 4,
-                            padding: "2px 8px",
+                            padding: "3px 9px",
                             borderRadius: 12,
                             fontSize: 11,
-                            fontWeight: 700,
-                            background: isCredit ? "#DCFCE7" : "#F3F4F6",
-                            color: isCredit ? "#15803D" : "#4B5563",
+                            fontWeight: 800,
+                            letterSpacing: "0.2px",
+                            background: isAdminCredit 
+                              ? "#EEF2FF" 
+                              : isAdminDeduct
+                              ? "#FFF1F2"
+                              : isCredit 
+                              ? "#DCFCE7" 
+                              : "#F3F4F6",
+                            color: isAdminCredit 
+                              ? "#4F46E5" 
+                              : isAdminDeduct
+                              ? "#E11D48"
+                              : isCredit 
+                              ? "#15803D" 
+                              : "#4B5563",
+                            border: isAdminCredit ? "1px solid #C7D2FE" : isAdminDeduct ? "1px solid #FECDD3" : "none"
                           }}
                         >
-                          {isCredit ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
-                          {isCredit ? "RECHARGE" : "BILL SENT"}
+                          {isAdminCredit ? <Sparkles size={12} /> : isAdminDeduct ? <TrendingDown size={12} /> : isCredit ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
+                          {isAdminCredit ? "ADMIN BONUS" : isAdminDeduct ? "ADMIN DEDUCT" : isCredit ? "RECHARGE" : "BILL SENT"}
                         </span>
                       </td>
                       <td style={{ padding: "10px 10px", fontWeight: 500 }}>
@@ -959,7 +1009,7 @@ export default function WhatsAppWalletSettings() {
                         {isCredit ? `+${txn.credits}` : `${txn.credits}`}
                       </td>
                       <td style={{ padding: "10px 10px", textAlign: "right", color: "var(--color-text-secondary, #666)" }}>
-                        {txn.balanceAfter !== null && txn.balanceAfter !== undefined ? `${txn.balanceAfter} msgs` : "—"}
+                        {txn.balanceAfter !== null && txn.balanceAfter !== undefined ? `${txn.balanceAfter.toLocaleString()} msgs` : "—"}
                       </td>
                     </tr>
                   );

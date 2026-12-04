@@ -14,14 +14,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "billId required" }, { status: 400 });
     }
 
-    // ── CASE 1: TEST SAMPLE BILL (From WhatsApp Wallet Settings) ────────────
+    // ── CASE 1: TEST SAMPLE BILL (Strictly Admin-Only & Requires Enabled Automation) ────────────
     if (billId === "TEST_SAMPLE_BILL") {
+      const authUser = await getAuthUser();
+      const isAdmin = authUser?.role === "ADMIN" || authUser?.type === "ADMIN";
+
+      // 🛑 Strictly Admin-Only Gate: Regular sellers/users cannot trigger test messages
+      if (!isAdmin) {
+        return NextResponse.json(
+          { error: "Forbidden: Test WhatsApp messages can only be sent by System Administrators." },
+          { status: 403 }
+        );
+      }
+
       const clerkId = await getEffectiveClerkId();
       if (!clerkId) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
 
-      const authUser = await getAuthUser();
       const profile = await prisma.businessProfile.findFirst({
         where: { userId: clerkId }
       });
@@ -30,7 +40,14 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Profile not found" }, { status: 404 });
       }
 
-      const isAdmin = authUser?.role === "ADMIN" || authUser?.type === "ADMIN";
+      // 🛑 Auto-messaging must be ENABLED
+      if (profile.whatsappAutoBillEnabled === false) {
+        return NextResponse.json(
+          { error: "WhatsApp Automation is currently disabled/paused. Please enable automation first to send test messages." },
+          { status: 400 }
+        );
+      }
+
       const currentCredits = isAdmin ? 9999 : (profile.whatsappCredits ?? 0);
       if (currentCredits <= 0) {
         return NextResponse.json(
@@ -42,7 +59,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const customerPhone = phone || profile.contactPersonPhone || (profile as any).businessPhone || (profile as any).contactPhone;
+      const customerPhone = phone || profile.businessPhone || profile.contactPhone;
       if (!customerPhone) {
         return NextResponse.json({ error: "Test phone number required" }, { status: 400 });
       }
@@ -164,7 +181,7 @@ export async function POST(req: NextRequest) {
       billId: bill.id,
       invoiceNo: bill.billNumber,
       date: new Date(bill.createdAt).toLocaleString("en-IN"),
-      restaurantName: business?.businessName || "Business",
+      restaurantName: business?.businessName || "Restaurant",
       restaurantAddress: business?.businessAddress || "",
       gstin: business?.gstNumber || "",
       customerPhone,

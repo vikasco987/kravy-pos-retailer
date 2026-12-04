@@ -1,0 +1,203 @@
+"use client";
+
+import React from "react";
+
+interface JewelleryPrintProps {
+  shopName: string;
+  shopPhone?: string;
+  shopAddress?: string;
+  estimate: {
+    billNumber: string;
+    createdAt?: string;
+    customerName: string;
+    customerPhone?: string | null;
+    goldRate: number;
+    goldRateUnit: string;
+    silverRate: number;
+    silverRateUnit: string;
+    rateSnapshotAt?: string | null;
+    openingBalanceDate?: string | null;
+    totalGoldFine: number;
+    totalSilverFine: number;
+    totalLabour: number;
+    oldGoldBalance: number;
+    oldSilverBalance: number;
+    oldCashBalance: number;
+    jamaGoldWeight: number;
+    jamaSilverWeight: number;
+    cashJama: number;
+    finalAmount: number;
+    bakiGold: number;
+    bakiSilver: number;
+    bakiCash: number;
+    notes?: string | null;
+    jamaEntries?: Array<{
+      jamaType: string;
+      metalType: string;
+      itemName?: string | null;
+      grossWeight: number;
+      lessWeight: number;
+      netWeight: number;
+      tunch: number;
+      fineWeight: number;
+    }>;
+    items: Array<{
+      itemName: string;
+      metalType: string;
+      grossWeight: number;
+      lessWeight: number;
+      netWeight: number;
+      tunch: number;
+      fineWeight: number;
+      labourAmount: number;
+      labCharge?: number;
+      customAmount?: number;
+      itemAmount: number;
+    }>;
+  };
+  paperSize?: "58mm" | "80mm" | "A5" | "A4";
+}
+
+export default function JewelleryPrintTemplate({
+  shopName,
+  shopPhone,
+  shopAddress,
+  estimate,
+  paperSize = "A5",
+}: JewelleryPrintProps) {
+  const dt = estimate.createdAt ? new Date(estimate.createdAt) : new Date();
+  const dateStr = dt.toLocaleDateString("en-IN");
+  const timeStr = dt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+
+  return (
+    <div
+      id="jewellery-rough-estimate-print"
+      className={`bg-white text-black font-mono mx-auto border border-slate-300 p-4 ${
+        paperSize === "58mm"
+          ? "max-w-[58mm] text-[10px]"
+          : paperSize === "80mm"
+          ? "max-w-[80mm] text-[11px]"
+          : paperSize === "A4"
+          ? "max-w-[210mm] text-xs"
+          : "max-w-[148mm] text-xs"
+      }`}
+    >
+      {/* Header */}
+      <div className="text-center border-b-2 border-black pb-2 mb-2">
+        <div className="text-base font-black uppercase tracking-wide">{shopName}</div>
+        {shopAddress && <div className="text-[10px]">{shopAddress}</div>}
+        {shopPhone && <div className="text-[10px]">Ph: {shopPhone}</div>}
+        <div className="mt-1 font-bold uppercase tracking-widest text-[11px] border-t border-dashed border-black pt-1">
+          ROUGH ESTIMATE
+        </div>
+      </div>
+
+      {/* Bill Meta */}
+      <div className="flex justify-between text-[11px] mb-1">
+        <span><strong>Bill No:</strong> {estimate.billNumber}</span>
+        <span>{dateStr} {timeStr}</span>
+      </div>
+      <div className="flex justify-between text-[11px] border-b border-black pb-1.5 mb-2">
+        <span><strong>M/S:</strong> {estimate.customerName}</span>
+        {estimate.customerPhone && <span>{estimate.customerPhone}</span>}
+      </div>
+
+      {/* Rates */}
+      <div className="flex justify-between text-[10px] bg-slate-100 px-2 py-1 mb-2 border border-slate-300">
+        <span>Gold Bhav: ₹{estimate.goldRate} ({estimate.goldRateUnit === "PER_10G" ? "/10g" : "/kg"})</span>
+        <span>Silver Bhav: ₹{estimate.silverRate} ({estimate.silverRateUnit === "PER_10G" ? "/10g" : "/kg"})</span>
+      </div>
+
+      {/* Items Table (table-fixed prevents right-edge clipping on A5/80mm/58mm) */}
+      <table className="w-full table-fixed border-collapse text-[8.5px] sm:text-[9.5px] mb-2">
+        <thead>
+          <tr className="border-y border-black bg-slate-50 font-bold">
+            <th className="py-1 px-0.5 text-left w-[24%]">Item</th>
+            <th className="py-1 px-0.5 text-right w-[11%]">Gross</th>
+            <th className="py-1 px-0.5 text-right w-[9%]">Less</th>
+            <th className="py-1 px-0.5 text-right w-[11%]">Net</th>
+            <th className="py-1 px-0.5 text-right w-[9%]">Tunch</th>
+            <th className="py-1 px-0.5 text-right w-[11%]">Fine</th>
+            <th className="py-1 px-0.5 text-right w-[9%]">Labour</th>
+            <th className="py-1 px-0.5 text-right w-[8%]">Lab.</th>
+            <th className="py-1 px-0.5 text-right w-[8%]">Amt</th>
+          </tr>
+        </thead>
+        <tbody>
+          {estimate.items.map((it, i) => (
+            <tr key={i} className="border-b border-dashed border-slate-300">
+              <td className="py-1 px-0.5 font-semibold truncate">
+                {it.itemName} <span className="text-[8px] text-slate-600">({it.metalType[0]})</span>
+              </td>
+              <td className="py-1 px-0.5 text-right">{it.grossWeight.toFixed(3)}</td>
+              <td className="py-1 px-0.5 text-right">{it.lessWeight.toFixed(3)}</td>
+              <td className="py-1 px-0.5 text-right">{it.netWeight.toFixed(3)}</td>
+              <td className="py-1 px-0.5 text-right">{it.tunch}%</td>
+              <td className="py-1 px-0.5 text-right font-bold">{it.fineWeight.toFixed(3)}</td>
+              <td className="py-1 px-0.5 text-right">₹{(it.labourAmount || 0).toFixed(0)}</td>
+              <td className="py-1 px-0.5 text-right">₹{(it.labCharge || 0).toFixed(0)}</td>
+              <td className="py-1 px-0.5 text-right">₹{(it.customAmount || 0).toFixed(0)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {/* Multiple Jama Entries Breakdown (Jewar Wapas / Kacha Sona / Jama) */}
+      {Array.isArray(estimate.jamaEntries) && estimate.jamaEntries.length > 0 && (
+        <div className="mb-2 border border-slate-300 p-1.5 bg-slate-50/70">
+          <div className="text-[9px] font-black uppercase mb-1">Jama Details (Jewar Wapas / Kacha Sona)</div>
+          <table className="w-full text-[9px] border-collapse">
+            <thead>
+              <tr className="border-b border-slate-300 text-slate-600">
+                <th className="text-left py-0.5">Type</th>
+                <th className="text-right py-0.5">Net Wt</th>
+                <th className="text-right py-0.5">Tunch</th>
+                <th className="text-right py-0.5">Fine Wt</th>
+              </tr>
+            </thead>
+            <tbody>
+              {estimate.jamaEntries.map((je, idx) => (
+                <tr key={idx}>
+                  <td className="py-0.5">{je.jamaType.replace("_", " ")} {je.itemName ? `(${je.itemName})` : ""}</td>
+                  <td className="text-right py-0.5">{je.netWeight.toFixed(3)}</td>
+                  <td className="text-right py-0.5">{je.tunch}%</td>
+                  <td className="text-right py-0.5 font-bold">{je.fineWeight.toFixed(3)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Summary & Balances */}
+      <div className="border-t border-black pt-1.5 space-y-1 text-[11px]">
+        <div className="flex justify-between">
+          <span>Current Gold Fine: <strong>{estimate.totalGoldFine.toFixed(3)}g</strong></span>
+          <span>Current Silver Fine: <strong>{estimate.totalSilverFine.toFixed(3)}g</strong></span>
+        </div>
+        <div className="flex justify-between">
+          <span>Total Labour / Making:</span>
+          <strong>₹{estimate.totalLabour.toFixed(2)}</strong>
+        </div>
+        <div className="flex justify-between text-slate-700 border-t border-dashed border-slate-300 pt-1">
+          <span>Old Balance {estimate.openingBalanceDate ? `(${new Date(estimate.openingBalanceDate).toLocaleDateString("en-IN")})` : ""}:</span>
+          <span>G: {estimate.oldGoldBalance.toFixed(3)}g | S: {estimate.oldSilverBalance.toFixed(3)}g | ₹{estimate.oldCashBalance.toFixed(2)}</span>
+        </div>
+        <div className="flex justify-between text-emerald-700">
+          <span>Jama Details:</span>
+          <span>G: {estimate.jamaGoldWeight.toFixed(3)}g | S: {estimate.jamaSilverWeight.toFixed(3)}g | Cash: ₹{estimate.cashJama.toFixed(2)}</span>
+        </div>
+        <div className="flex justify-between border-t-2 border-black pt-1 text-xs font-black">
+          <span>Remaining Baki:</span>
+          <span>G: {estimate.bakiGold.toFixed(3)}g | S: {estimate.bakiSilver.toFixed(3)}g | ₹{estimate.bakiCash.toFixed(2)}</span>
+        </div>
+      </div>
+
+      {estimate.notes && (
+        <div className="mt-2 pt-1 border-t border-dashed border-slate-300 text-[10px] italic">
+          Note: {estimate.notes}
+        </div>
+      )}
+    </div>
+  );
+}

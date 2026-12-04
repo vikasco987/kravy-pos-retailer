@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
 @source "./**/*.{ts,tsx}";
 @import "tw-animate-css";
@@ -834,6 +835,13 @@ body {
   cursor: default;
 }
 
+@media (max-width: 640px) {
+  .kravy-stat-card {
+    border-radius: 16px;
+    padding: 16px;
+  }
+}
+
 .kravy-stat-card::after {
   content: '';
   position: absolute;
@@ -1262,6 +1270,289 @@ section {
     justify-content: space-between;
   }
 }
+/* Hide Vercel Toolbar completely */
+nextjs-portal, #__next-build-watcher, [data-vercel-toolbar] {
+  display: none !important;
+}
+
+@media print {
+  .print\:hidden,
+  .print-hidden,
+  #bottom-nav,
+  [data-mobile-bottom-nav="true"],
+  [data-floating-ui="true"] {
+    display: none !important;
+  }
+}
+
+/* ===============================
+   KRAVY PRINTER RECOVERY ANIMATIONS
+================================= */
+@property --kravy-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes kravy-conic-spin {
+  to {
+    --kravy-angle: 360deg;
+  }
+}
+
+@keyframes kravy-gradient-flow {
+  to {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes kravy-shimmer-sweep {
+  0% {
+    left: -120%;
+  }
+  100% {
+    left: 140%;
+  }
+}
+
+@keyframes kravy-feed-paper {
+  0%, 100% {
+    transform: scaleY(0.4);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes kravy-signal-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+@keyframes kravy-shake-anim {
+  20%, 60% {
+    transform: translateX(-10px) rotate(-1deg);
+  }
+  40%, 80% {
+    transform: translateX(10px) rotate(1deg);
+  }
+}
+
+@keyframes kravy-confetti-fall {
+  to {
+    transform: translate(var(--x), var(--y)) rotate(var(--r));
+    opacity: 0;
+  }
+}
+
+.kravy-border-glow {
+  background: conic-gradient(from var(--kravy-angle), #6366f1, #ec4899, #f59e0b, #22d3ee, #6366f1);
+  animation: kravy-conic-spin 4s linear infinite;
+}
+
+.kravy-border-success {
+  background: conic-gradient(from var(--kravy-angle), #22c55e, #10b981, #06b6d4, #22c55e);
+  animation: kravy-conic-spin 3s linear infinite;
+}
+
+.kravy-shake {
+  animation: kravy-shake-anim 0.5s ease-in-out;
+}
+
+.kravy-gradient-text {
+  background: linear-gradient(90deg, #e11d48, #7c3aed, #e11d48);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: kravy-gradient-flow 3s linear infinite;
+}
+
+.kravy-btn-animated {
+  background: linear-gradient(110deg, #4f46e5, #9333ea, #ec4899, #4f46e5);
+  background-size: 300% 100%;
+  animation: kravy-gradient-flow 3s linear infinite;
+}
+
+.kravy-shimmer-sweep {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 70px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: skewX(-20deg);
+  animation: kravy-shimmer-sweep 2.4s ease-in-out infinite;
+}
+
+.kravy-printer-paper {
+  transform-origin: 50% 0;
+  animation: kravy-feed-paper 2.4s ease-in-out infinite;
+}
+
+.kravy-signal-waves path {
+  stroke-dasharray: 3 3;
+  animation: kravy-signal-blink 1.4s infinite;
+}
+.kravy-signal-waves path:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.kravy-signal-waves path:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+.kravy-confetti-particle {
+  position: fixed;
+  width: 9px;
+  height: 13px;
+  top: 50%;
+  left: 50%;
+  z-index: 100000;
+  pointer-events: none;
+  animation: kravy-confetti-fall 1.7s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+}
+
+@keyframes hl {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+/* Kravy Tables Premium Animations */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes table-flash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.7);
+    filter: brightness(1.25);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgba(99, 102, 241, 0);
+    filter: none;
+  }
+}
+
+.table-flash-effect {
+  animation: table-flash 0.75s ease-out;
+}
+
+@keyframes table-shake {
+  0%, 100% {
+    transform: rotate(0);
+  }
+  15% {
+    transform: rotate(18deg);
+  }
+  35% {
+    transform: rotate(-16deg);
+  }
+  55% {
+    transform: rotate(12deg);
+  }
+  75% {
+    transform: rotate(-8deg);
+  }
+}
+
+.table-bell-shake {
+  animation: table-shake 0.8s ease-in-out 2;
+  transform-origin: 50% 10%;
+}
+
+@keyframes table-glow-pulse {
+  50% {
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.28);
+  }
+}
+
+.table-ready-pulse {
+  animation: table-glow-pulse 2s ease-in-out infinite;
+}
+
+@keyframes table-stale-wig {
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+.table-stale-badge {
+  animation: table-stale-wig 1.3s infinite;
+}
+
+/* Skeleton shimmer */
+@keyframes table-skeleton-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.table-skeleton-card {
+  pointer-events: none;
+  background: linear-gradient(100deg, rgba(226, 232, 240, 0.6) 20%, rgba(241, 245, 249, 0.9) 50%, rgba(226, 232, 240, 0.6) 80%);
+  background-size: 200% 100%;
+  animation: table-skeleton-shimmer 1.2s linear infinite;
+}
+
+:is(.dark .table-skeleton-card) {
+  background: linear-gradient(100deg, rgba(30, 41, 59, 0.6) 20%, rgba(51, 65, 85, 0.9) 50%, rgba(30, 41, 59, 0.6) 80%);
+  background-size: 200% 100%;
+}
+
+@keyframes undo-progress-bar {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.undo-progress-line {
+  transform-origin: left;
+  animation: undo-progress-bar 5s linear forwards;
+}
+
+/* Drag to transfer animations */
+@keyframes tg {
+  50% {
+    background: rgba(16, 185, 129, 0.15);
+  }
+}
+
+.table-drag-target-pulse {
+  outline: 2px dashed #10b981;
+  outline-offset: -3px;
+  animation: tg 1s ease-in-out infinite;
+}
+
+.table-drag-hot {
+  outline: 2.5px solid #10b981;
+  transform: scale(1.06) !important;
+  background: rgba(16, 185, 129, 0.2) !important;
+}
+
+.table-ghost-card {
+  position: fixed;
+  z-index: 99999;
+  margin: 0;
+  pointer-events: none;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
+  transition: transform 0.05s ease-out;
+  transform-origin: center center;
+}
+
 /* ── 3D Game Navigation Animations (Kravy Bottom Nav) ── */
 @keyframes kravy-float {
   0%, 100% {
@@ -1375,3 +1666,8 @@ section {
     animation: none !important;
   }
 }
+
+
+
+
+

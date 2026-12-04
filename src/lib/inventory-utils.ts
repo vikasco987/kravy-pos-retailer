@@ -313,17 +313,25 @@ export async function executeInventoryDeduction(
   const itemIds = Array.from(itemDeductions.keys());
 
   // 2a. Fetch all required recipes
-  const recipeItems = await tx.recipeItem.findMany({
-    where: { itemId: { in: itemIds } },
-  });
+  let recipeItems = [];
+  try {
+    recipeItems = await tx.recipeItem.findMany({
+      where: { itemId: { in: itemIds } },
+    });
+  } catch (err) {
+    console.warn("[INVENTORY_DEDUCTION] Error fetching recipe items:", err);
+  }
 
   // 2b. Calculate total raw material deductions across the entire order
   const materialDeductions = new Map<string, number>();
 
   for (const ri of recipeItems) {
-    const soldQty = itemDeductions.get(ri.itemId) || 0;
-    const totalDeduction = ri.quantity * soldQty;
-    materialDeductions.set(ri.materialId, (materialDeductions.get(ri.materialId) || 0) + totalDeduction);
+    const soldQty = itemDeductions.get(String(ri.itemId)) || 0;
+    const totalDeduction = Number(ri.quantity || 0) * soldQty;
+    if (totalDeduction > 0) {
+      const matIdStr = String(ri.materialId);
+      materialDeductions.set(matIdStr, (materialDeductions.get(matIdStr) || 0) + totalDeduction);
+    }
   }
 
   // 2c. Update raw materials (allowing negative stock when configured)
@@ -334,8 +342,8 @@ export async function executeInventoryDeduction(
     });
 
     for (const material of materials) {
-      const deduction = materialDeductions.get(material.id) || 0;
-      const current = material.stock || 0;
+      const deduction = materialDeductions.get(String(material.id)) || 0;
+      const current = Number(material.stock || 0);
       const newStock = allowNegative ? current - deduction : Math.max(0, current - deduction);
 
       await tx.rawMaterial.update({

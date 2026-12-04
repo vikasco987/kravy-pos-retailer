@@ -2,6 +2,7 @@
 import { useCurrency } from "@/lib/currency-context";
 import { kravy } from "@/lib/sounds";
 import { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Package, Search, Plus, Filter, ChevronDown, Download, Eye, Edit, Trash2, FileText, X, AlertTriangle, Save, Sparkles, TrendingUp, Layers, ArrowUpDown, CheckCircle2, XCircle, BadgePercent, BarChart3, Printer, Settings, RefreshCw } from "lucide-react";
 import toast from "react-hot-toast";
@@ -13,6 +14,11 @@ import BarcodePrintModal from "./BarcodePrintModal";
 import { useTerminalContext } from "@/components/TerminalContext";
 import { useProfileCache } from "@/hooks/useProfileCache";
 import { useSocket } from "@/components/SocketContext";
+import { useAuthContext } from "@/components/AuthContext";
+import { useOffline } from "@/components/OfflineContext";
+import { offlineStorage } from "@/lib/offline-storage";
+import { WifiOff, ShieldAlert } from "lucide-react";
+import DashboardBackButton from "@/components/DashboardBackButton";
 
 type InventoryItem = {
   id: string;
@@ -43,6 +49,11 @@ type RawMaterial = {
 };
 
 export default function InventoryPage() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const { currencySymbol: sym } = useCurrency();
   const { emitUpdate } = useTerminalContext();
   const { socket, isConnected } = useSocket();
@@ -105,6 +116,13 @@ export default function InventoryPage() {
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const { profile } = useProfileCache();
 
+  const { user: authUser } = useAuthContext();
+  const { isOffline } = useOffline();
+  const [offlineSyncTime, setOfflineSyncTime] = useState<string | null>(null);
+  const [isUsingCachedSnapshot, setIsUsingCachedSnapshot] = useState(false);
+
+  const effectiveMerchantId = authUser?.businessId || authUser?.id || "";
+
   const isFetchingRef = useRef(false);
   const pendingRefreshRef = useRef(false);
   const refreshTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -126,18 +144,51 @@ export default function InventoryPage() {
         fetch("/api/inventory"),
         fetch("/api/inventory/materials").catch(() => null)
       ]);
+
       if (invRes.ok) {
         const data = await invRes.json();
-        setItems(data);
-        retryCountRef.current = 0; // Reset retry counter on successful fetch
+        if (Array.isArray(data)) {
+          setItems(data);
+          setIsUsingCachedSnapshot(false);
+          retryCountRef.current = 0;
+
+          // Cache inventory scoped specifically to this merchant
+          if (effectiveMerchantId) {
+            offlineStorage.cacheInventory(data, effectiveMerchantId).catch(() => {});
+          }
+        }
+      } else {
+        throw new Error(`Inventory fetch failed with status ${invRes.status}`);
       }
+
       if (rawRes?.ok) {
         const rawData = await rawRes.json();
         setRawMaterials(rawData);
       }
     } catch (error) {
-      console.error("Fetch inventory error:", error);
-      if (isInitial) toast.error("Failed to load inventory");
+      console.warn("[Inventory] Network fetch error, checking local offline cache:", error);
+
+      // Offline Fallback: Read merchant-scoped cached snapshot from IndexedDB
+      if (effectiveMerchantId) {
+        try {
+          const cached = await offlineStorage.getCachedInventory(effectiveMerchantId);
+          const meta = await offlineStorage.getInventorySyncMeta(effectiveMerchantId);
+          if (cached && cached.length > 0) {
+            setItems(cached);
+            setIsUsingCachedSnapshot(true);
+            if (meta?.lastSyncedAt) {
+              setOfflineSyncTime(new Date(meta.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+            }
+          } else if (isInitial) {
+            toast.error("Offline: No cached inventory available for this account");
+          }
+        } catch (cacheErr) {
+          console.error("[Inventory] Failed to read cached inventory:", cacheErr);
+          if (isInitial) toast.error("Failed to load inventory");
+        }
+      } else if (isInitial) {
+        toast.error("Failed to load inventory");
+      }
 
       // Bounded retry for transient background network drops (max 1 retry after 3s)
       if (!isInitial && retryCountRef.current < 1) {
@@ -160,7 +211,7 @@ export default function InventoryPage() {
         }, 300);
       }
     }
-  }, []);
+  }, [effectiveMerchantId]);
 
   const scheduleInventoryRefresh = useCallback(() => {
     // If tab is currently hidden, mark it so we fetch upon return
@@ -429,14 +480,17 @@ export default function InventoryPage() {
     <div className="flex flex-col gap-5 sm:gap-6 w-full">
       {/* Header Hub */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 px-1">
-        <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-black text-[var(--kravy-text-primary)] tracking-tight flex items-center gap-2">
-            <Sparkles className="text-[var(--kravy-brand)] shrink-0" size={22} />
-            <span className="truncate">Inventory Hub</span>
-          </h1>
-          <p className="text-[10px] sm:text-xs font-bold text-[var(--kravy-text-muted)] uppercase tracking-wider opacity-70 mt-0.5">
-            Real-time Asset Monitoring & Stock Control
-          </p>
+        <div className="flex items-center gap-3 min-w-0">
+          <DashboardBackButton fallbackHref="/dashboard" />
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-black text-[var(--kravy-text-primary)] tracking-tight flex items-center gap-2">
+              <Sparkles className="text-[var(--kravy-brand)] shrink-0" size={22} />
+              <span className="truncate">Inventory Hub</span>
+            </h1>
+            <p className="text-[10px] sm:text-xs font-bold text-[var(--kravy-text-muted)] uppercase tracking-wider opacity-70 mt-0.5">
+              Real-time Asset Monitoring & Stock Control
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           <div className="bg-[var(--kravy-surface)] border border-[var(--kravy-border)] p-1 rounded-xl flex gap-1 shadow-sm shrink-0">
@@ -467,8 +521,21 @@ export default function InventoryPage() {
             <Settings size={15} className="shrink-0" /> SETTINGS
           </Link>
           <button 
-            onClick={() => setIsStockEditMode(!isStockEditMode)}
-            className={`h-9 sm:h-10 px-3.5 sm:px-5 rounded-xl text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all active:scale-95 shadow-sm whitespace-nowrap shrink-0 ${isStockEditMode ? 'bg-orange-500 text-white shadow-orange-500/20 border border-orange-500' : 'bg-[var(--kravy-surface)] border border-[var(--kravy-border)] text-[var(--kravy-text-primary)] hover:border-orange-500 hover:text-orange-500'}`}
+            disabled={isOffline || isUsingCachedSnapshot}
+            onClick={() => {
+              if (isOffline || isUsingCachedSnapshot) {
+                toast.error("Stock editing is disabled in offline mode to protect stock integrity");
+                return;
+              }
+              setIsStockEditMode(!isStockEditMode);
+            }}
+            className={`h-9 sm:h-10 px-3.5 sm:px-5 rounded-xl text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-sm whitespace-nowrap shrink-0 ${
+              isOffline || isUsingCachedSnapshot
+                ? 'opacity-40 cursor-not-allowed bg-[var(--kravy-surface)] border border-[var(--kravy-border)] text-[var(--kravy-text-muted)]'
+                : isStockEditMode 
+                  ? 'bg-orange-500 text-white shadow-orange-500/20 border border-orange-500 active:scale-95' 
+                  : 'bg-[var(--kravy-surface)] border border-[var(--kravy-border)] text-[var(--kravy-text-primary)] hover:border-orange-500 hover:text-orange-500 active:scale-95'
+            }`}
           >
             <Edit size={15} className="shrink-0" strokeWidth={isStockEditMode ? 3 : 2} /> {isStockEditMode ? 'Finish Editing' : 'Edit Stock'}
           </button>
@@ -486,7 +553,12 @@ export default function InventoryPage() {
             <RefreshCw size={14} className="shrink-0" /> REFRESH
           </button>
           <button 
+            disabled={isOffline || isUsingCachedSnapshot}
             onClick={async () => {
+              if (isOffline || isUsingCachedSnapshot) {
+                toast.error("Adding new products is disabled in offline mode");
+                return;
+              }
               if (activeTab === 'finished') {
                 setEditingItem(null);
                 setFormData({
@@ -499,12 +571,43 @@ export default function InventoryPage() {
                 setIsRawModalOpen(true);
               }
             }}
-            className="h-9 sm:h-10 px-4 sm:px-5 bg-[var(--kravy-brand)] text-white rounded-xl text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center gap-1.5 hover:shadow-lg hover:shadow-[var(--kravy-brand)]/20 transition-all active:scale-95 shadow-md shadow-[var(--kravy-brand)]/10 whitespace-nowrap shrink-0"
+            className={`h-9 sm:h-10 px-4 sm:px-5 rounded-xl text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-md whitespace-nowrap shrink-0 ${
+              isOffline || isUsingCachedSnapshot
+                ? 'opacity-40 cursor-not-allowed bg-slate-400 text-white'
+                : 'bg-[var(--kravy-brand)] text-white hover:shadow-lg hover:shadow-[var(--kravy-brand)]/20 active:scale-95 shadow-[var(--kravy-brand)]/10'
+            }`}
           >
             <Plus size={15} strokeWidth={3} className="shrink-0" /> {activeTab === 'finished' ? 'New Product' : 'New Material'}
           </button>
         </div>
       </div>
+
+      {/* Offline Snapshot Warning & Stale Data Indicator */}
+      {(isOffline || isUsingCachedSnapshot) && (
+        <div className="mx-1 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-sm">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <WifiOff size={16} />
+            </div>
+            <div>
+              <p className="text-xs font-black text-amber-800 dark:text-amber-200 tracking-tight flex items-center gap-1.5">
+                Offline Inventory Snapshot
+                {offlineSyncTime && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                    Synced {offlineSyncTime}
+                  </span>
+                )}
+              </p>
+              <p className="text-[10px] font-medium text-amber-700/80 dark:text-amber-300/80 mt-0.5">
+                Stock counts are last-known local estimates. Mutations & adjustments are locked until connection restores.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-300 self-end sm:self-auto shrink-0">
+            <ShieldAlert size={13} /> Protected Mode
+          </div>
+        </div>
+      )}
 
       {/* Metric Grid */}
       <div className="flex lg:grid lg:grid-cols-4 gap-2.5 sm:gap-3 px-1 overflow-x-auto no-scrollbar py-1 snap-x">
@@ -946,19 +1049,19 @@ export default function InventoryPage() {
       {/* Inventory Modal */}
       <AnimatePresence>
         {isModalOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={async () => { setIsModalOpen(false); setModalCategoryOpen(false); setModalUnitOpen(false); }}
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+              className="fixed inset-0 bg-black/60 backdrop-blur-sm"
             />
             <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 20 }}
+              initial={{ scale: 0.95, opacity: 0, y: 15 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 20 }}
-              className="bg-[var(--kravy-surface)] border border-[var(--kravy-border)] w-full max-w-xl rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl relative z-10 flex flex-col max-h-[90vh]"
+              exit={{ scale: 0.95, opacity: 0, y: 15 }}
+              className="bg-[var(--kravy-surface)] border border-[var(--kravy-border)] w-full max-w-xl rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl relative z-10 flex flex-col my-auto max-h-[90vh]"
             >
               <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-[var(--kravy-border)] flex justify-between items-center bg-gradient-to-r from-[var(--kravy-brand)]/[0.05] to-transparent shrink-0">
                 <div className="flex items-center gap-3">
@@ -1237,16 +1340,34 @@ export default function InventoryPage() {
       {/* Raw Material Modal */}
       <AnimatePresence>
         {isRawModalOpen && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={async () => setIsRawModalOpen(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} className="bg-[var(--kravy-surface)] border border-[var(--kravy-border)] w-full max-w-md rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl relative z-10 p-4 sm:p-6 max-h-[90vh] overflow-y-auto custom-scrollbar">
-              <h2 className="text-lg font-black mb-6 flex items-center gap-2">
-                <Package className="text-orange-500" /> {editingRaw ? "Edit Material" : "New Raw Material"}
-              </h2>
-              <div className="space-y-4">
+          <div className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={async () => setIsRawModalOpen(false)} className="fixed inset-0 bg-black/60 backdrop-blur-sm" />
+            <motion.div initial={{ scale: 0.95, opacity: 0, y: 15 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.95, opacity: 0, y: 15 }} className="bg-[var(--kravy-surface)] border border-[var(--kravy-border)] w-full max-w-md rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl relative z-10 flex flex-col my-auto max-h-[90vh]">
+              {/* Header */}
+              <div className="px-5 py-4 border-b border-[var(--kravy-border)] flex justify-between items-center bg-orange-500/5 shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-orange-500/10 text-orange-500 flex items-center justify-center">
+                    <Package size={18} />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-black text-[var(--kravy-text-primary)] leading-tight">
+                      {editingRaw ? "Edit Material" : "New Raw Material"}
+                    </h2>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
+                      Inventory Raw Stock & Rates
+                    </p>
+                  </div>
+                </div>
+                <button onClick={async () => setIsRawModalOpen(false)} className="w-8 h-8 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center text-slate-400">
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Form Body */}
+              <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar space-y-4 flex-1">
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-black uppercase tracking-widest text-[var(--kravy-text-muted)]">Material Name</label>
-                  <input className="w-full bg-[var(--kravy-bg)] border border-[var(--kravy-border)] rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-orange-500" placeholder="e.g. Flour, Sugar" value={rawFormData.name} onChange={e => setRawFormData({...rawFormData, name: e.target.value})} />
+                  <input className="w-full bg-[var(--kravy-bg)] border border-[var(--kravy-border)] rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-orange-500" placeholder="e.g. Flour, Sugar, Oil" value={rawFormData.name} onChange={e => setRawFormData({...rawFormData, name: e.target.value})} />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <div className="space-y-1.5">
@@ -1255,22 +1376,24 @@ export default function InventoryPage() {
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-black uppercase tracking-widest text-[var(--kravy-text-muted)]">Current Stock</label>
-                    <input type="number" className="w-full bg-[var(--kravy-bg)] border border(--kravy-border)] rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-orange-500" value={rawFormData.stock} onChange={e => setRawFormData({...rawFormData, stock: Number(e.target.value)})} />
+                    <input type="number" className="w-full bg-[var(--kravy-bg)] border border-[var(--kravy-border)] rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-orange-500" value={rawFormData.stock} onChange={e => setRawFormData({...rawFormData, stock: Number(e.target.value)})} />
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-black uppercase tracking-widest text-[var(--kravy-text-muted)]">Reorder Level</label>
-                    <input type="number" className="w-full bg-[var(--kravy-bg)] border border(--kravy-border)] rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-orange-500" value={rawFormData.minStock} onChange={e => setRawFormData({...rawFormData, minStock: Number(e.target.value)})} />
+                    <input type="number" className="w-full bg-[var(--kravy-bg)] border border-[var(--kravy-border)] rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-orange-500" value={rawFormData.minStock} onChange={e => setRawFormData({...rawFormData, minStock: Number(e.target.value)})} />
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-black uppercase tracking-widest text-[var(--kravy-text-muted)]">Price per Unit</label>
-                    <input type="number" className="w-full bg-[var(--kravy-bg)] border border(--kravy-border)] rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-orange-500" value={rawFormData.price} onChange={e => setRawFormData({...rawFormData, price: Number(e.target.value)})} />
+                    <input type="number" className="w-full bg-[var(--kravy-bg)] border border-[var(--kravy-border)] rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-orange-500" value={rawFormData.price} onChange={e => setRawFormData({...rawFormData, price: Number(e.target.value)})} />
                   </div>
                 </div>
               </div>
-              <div className="flex gap-3 mt-8">
-                <button onClick={async () => setIsRawModalOpen(false)} className="flex-1 py-3 bg-slate-100 dark:bg-white/5 rounded-xl text-xs font-black uppercase">Cancel</button>
+
+              {/* Action Buttons Footer */}
+              <div className="p-4 sm:px-6 sm:py-4 border-t border-[var(--kravy-border)] flex gap-3 bg-slate-50/50 dark:bg-white/[0.02] shrink-0">
+                <button onClick={async () => setIsRawModalOpen(false)} className="flex-1 py-3 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--kravy-text-primary)] transition-all">Cancel</button>
                 <button disabled={isRawSaving} onClick={async () => {
                   setIsRawSaving(true);
                   try {
@@ -1292,7 +1415,7 @@ export default function InventoryPage() {
                   } finally {
                     setIsRawSaving(false);
                   }
-                }} className="flex-1 py-3 bg-orange-600 text-white rounded-xl text-xs font-black uppercase disabled:opacity-50 flex items-center justify-center gap-2">
+                }} className="flex-1 py-3 bg-orange-600 hover:bg-orange-500 text-white rounded-xl text-xs font-black uppercase tracking-widest disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-orange-600/20 transition-all">
                   {isRawSaving ? <Package className="animate-spin" size={16} /> : null}
                   {isRawSaving ? "Saving..." : "Save Material"}
                 </button>
@@ -1303,84 +1426,117 @@ export default function InventoryPage() {
       </AnimatePresence>
 
       {/* Recipe Management Modal */}
-      <AnimatePresence>
-        {isRecipeModalOpen && (
-          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={async () => setIsRecipeModalOpen(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} className="bg-[var(--kravy-surface)] border border-[var(--kravy-border)] w-full max-w-2xl rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl relative z-10 flex flex-col max-h-[90vh]">
-              <div className="px-6 py-5 border-b border-[var(--kravy-border)] flex justify-between items-center bg-indigo-500/5">
-                <div>
-                  <h2 className="text-lg font-black text-indigo-600">Recipe: {selectedItemForRecipe?.name}</h2>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Map raw materials to this item</p>
-                </div>
-                <button onClick={async () => setIsRecipeModalOpen(false)} className="w-8 h-8 rounded-xl hover:bg-slate-100 flex items-center justify-center text-slate-400">
-                  <X size={20} />
-                </button>
-              </div>
-              <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 overflow-y-auto custom-scrollbar flex-1">
-                <div className="space-y-4 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
-                  {currentRecipe.length === 0 ? (
-                    <div className="py-10 text-center border-2 border-dashed border-slate-200 dark:border-white/5 rounded-2xl">
-                      <FileText className="mx-auto text-slate-300 mb-2" size={32} />
-                      <p className="text-xs font-bold text-slate-400">No ingredients mapped yet</p>
-                    </div>
-                  ) : (
-                    currentRecipe.map((item, idx) => (
-                      <div key={idx} className="flex items-center gap-4 p-4 bg-slate-50 dark:bg-white/5 rounded-2xl border border-slate-100 dark:border-white/10">
-                        <div className="flex-1 font-bold text-sm">{item.name}</div>
-                        <div className="flex items-center gap-2">
-                          <input 
-                            type="number" 
-                            className="w-24 bg-white dark:bg-black/20 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-xs font-bold outline-none"
-                            placeholder="Qty"
-                            value={item.quantity}
-                            onChange={(e) => {
-                              const newRecipe = [...currentRecipe];
-                              newRecipe[idx].quantity = Number(e.target.value);
-                              setCurrentRecipe(newRecipe);
-                            }}
-                          />
-                          <span className="text-[10px] font-black text-slate-400 uppercase">{rawMaterials.find(m => m.id === item.materialId)?.unit}</span>
-                        </div>
-                        <button 
-                          onClick={async () => setCurrentRecipe(currentRecipe.filter((_, i) => i !== idx))}
-                          className="w-8 h-8 rounded-lg text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-all"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    ))
-                  )}
+      {mounted && typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {isRecipeModalOpen && (
+            <div className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={async () => setIsRecipeModalOpen(false)} className="fixed inset-0 bg-black/60 backdrop-blur-sm" />
+              <motion.div initial={{ scale: 0.95, opacity: 0, y: 15 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.95, opacity: 0, y: 15 }} className="bg-[var(--kravy-surface)] border border-[var(--kravy-border)] w-full max-w-xl rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl relative z-10 flex flex-col my-auto max-h-[85vh]">
+                {/* Header */}
+                <div className="px-5 py-4 border-b border-[var(--kravy-border)] flex justify-between items-center bg-indigo-500/5 shrink-0">
+                  <div>
+                    <h2 className="text-base sm:text-lg font-black text-indigo-600">Recipe: {selectedItemForRecipe?.name}</h2>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Map raw materials to this item</p>
+                  </div>
+                  <button onClick={async () => setIsRecipeModalOpen(false)} className="w-8 h-8 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center text-slate-400">
+                    <X size={20} />
+                  </button>
                 </div>
 
-                <div className="pt-4 border-t border-slate-100 dark:border-white/10">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3 block">Add Ingredient</label>
+                {/* Add Ingredient Section - Pinned prominently at the top */}
+                <div className="p-4 sm:px-6 sm:py-4 bg-slate-50/70 dark:bg-white/[0.02] border-b border-[var(--kravy-border)] shrink-0">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-indigo-500 mb-2 block flex items-center gap-1.5">
+                    <Plus size={12} className="stroke-[3]" /> Add Raw Material / Ingredient
+                  </label>
                   <div className="flex gap-2">
                     <select 
-                      className="flex-1 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-3 text-sm font-bold outline-none"
+                      className="flex-1 bg-white dark:bg-black/30 border border-slate-200 dark:border-white/15 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold outline-none text-[var(--kravy-text-primary)] focus:border-indigo-500"
                       onChange={(e) => {
                         const matId = e.target.value;
                         if (!matId) return;
-                        if (currentRecipe.some(r => r.materialId === matId)) return toast.error("Already added");
+                        if (currentRecipe.some(r => r.materialId === matId)) {
+                          toast.error("Already added to recipe");
+                          e.target.value = "";
+                          return;
+                        }
                         const mat = rawMaterials.find(m => m.id === matId);
                         if (mat) {
                           setCurrentRecipe([...currentRecipe, { materialId: matId, quantity: 1, name: mat.name }]);
                         }
                         e.target.value = "";
                       }}
+                      value=""
                     >
-                      <option value="">Select a material...</option>
+                      <option value="" disabled>Select a material to add...</option>
                       {rawMaterials.map(m => (
-                        <option key={m.id} value={m.id}>{m.name} ({m.unit})</option>
+                        <option key={m.id} value={m.id}>{m.name} ({m.unit || 'unit'}) — Stock: {m.stock ?? 0}</option>
                       ))}
                     </select>
                   </div>
                 </div>
 
-                <div className="flex gap-3 pt-4">
+                {/* Mapped Ingredients List */}
+                <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar flex-1 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                      Mapped Ingredients ({currentRecipe.length})
+                    </span>
+                    {currentRecipe.length > 0 && (
+                      <span className="text-[10px] font-bold text-slate-400">Qty required per 1 unit sold</span>
+                    )}
+                  </div>
+
+                  {currentRecipe.length === 0 ? (
+                    <div className="py-8 text-center border-2 border-dashed border-slate-200 dark:border-white/10 rounded-2xl">
+                      <FileText className="mx-auto text-slate-300 mb-2" size={28} />
+                      <p className="text-xs font-bold text-slate-400">No ingredients mapped yet</p>
+                      <p className="text-[11px] text-slate-400 mt-1">Select an ingredient from the dropdown above to link raw materials.</p>
+                    </div>
+                  ) : (
+                    currentRecipe.map((item, idx) => {
+                      const mat = rawMaterials.find(m => m.id === item.materialId);
+                      return (
+                        <div key={idx} className="flex items-center gap-3 p-3 sm:p-3.5 bg-slate-50 dark:bg-white/5 rounded-2xl border border-slate-100 dark:border-white/10">
+                          <div className="flex-1 min-w-0">
+                            <div className="font-bold text-xs sm:text-sm truncate">{item.name}</div>
+                            <div className="text-[10px] font-bold text-slate-400">
+                              Available Stock: <span className={(mat?.stock ?? 0) <= (mat?.minStock ?? 0) ? "text-amber-500 font-black" : "text-emerald-500 font-black"}>{mat?.stock ?? 0} {mat?.unit}</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input 
+                              type="number" 
+                              step="any"
+                              min="0.0001"
+                              className="w-20 sm:w-24 bg-white dark:bg-black/30 border border-slate-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold outline-none text-right focus:border-indigo-500"
+                              placeholder="Qty"
+                              value={item.quantity}
+                              onChange={(e) => {
+                                const newRecipe = [...currentRecipe];
+                                newRecipe[idx].quantity = Number(e.target.value);
+                                setCurrentRecipe(newRecipe);
+                              }}
+                            />
+                            <span className="text-[10px] font-black text-slate-400 uppercase w-10">{mat?.unit || "unit"}</span>
+                          </div>
+                          <button 
+                            onClick={async () => setCurrentRecipe(currentRecipe.filter((_, i) => i !== idx))}
+                            className="w-8 h-8 rounded-lg text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-all shrink-0"
+                            title="Remove ingredient"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Action Buttons */}
+                <div className="p-4 sm:px-6 sm:py-4 border-t border-[var(--kravy-border)] flex gap-3 bg-slate-50/50 dark:bg-white/[0.02]">
                   <button 
                     onClick={async () => setIsRecipeModalOpen(false)}
-                    className="flex-1 py-3.5 bg-slate-100 dark:bg-white/5 rounded-2xl text-xs font-black uppercase tracking-widest"
+                    className="flex-1 py-3 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--kravy-text-primary)] transition-all"
                   >
                     Discard
                   </button>
@@ -1398,21 +1554,34 @@ export default function InventoryPage() {
                           toast.success("Recipe saved successfully!");
                           setIsRecipeModalOpen(false);
                           emitUpdate({ type: "INVENTORY_UPDATE" });
+                          fetchInventoryData(false);
+                        } else {
+                          const errData = await res.json().catch(() => ({}));
+                          toast.error(errData.error || "Failed to save recipe");
                         }
+                      } catch (e: any) {
+                        toast.error("Error saving recipe");
                       } finally {
                         setIsRecipeSaving(false);
                       }
                     }}
-                    className="flex-[2] py-3.5 bg-indigo-600 text-white rounded-2xl text-xs font-black uppercase tracking-widest shadow-lg shadow-indigo-600/20"
+                    className="flex-[2] py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black uppercase tracking-widest shadow-lg shadow-indigo-600/20 transition-all flex items-center justify-center gap-2"
                   >
-                    {isRecipeSaving ? "Saving..." : "Save Recipe Configuration"}
+                    {isRecipeSaving ? (
+                      <>
+                        <RefreshCw size={14} className="animate-spin" /> Saving...
+                      </>
+                    ) : (
+                      "Save Recipe Configuration"
+                    )}
                   </button>
                 </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
 
 
 
