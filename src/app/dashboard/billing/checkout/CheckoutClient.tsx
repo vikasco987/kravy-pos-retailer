@@ -3725,6 +3725,7 @@ export default function CheckoutClient() {
   useEffect(() => {
     if (items.length === 0) {
       setDiscountAmt(0);
+      setCustomDiscountValue("");
       setAppliedOffer(null);
       setDiscountCode("");
       setCustomChargesList((prev) =>
