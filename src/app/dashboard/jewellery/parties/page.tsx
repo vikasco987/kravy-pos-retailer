@@ -1,0 +1,522 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import {
+  Users,
+  Search,
+  Plus,
+  RefreshCw,
+  X,
+  Phone,
+  MapPin,
+  ArrowDownLeft,
+  ArrowUpRight,
+  ExternalLink,
+} from "lucide-react";
+
+type FilterKind = "ALL" | "GOLD_BAKI" | "SILVER_BAKI" | "CASH_BAKI" | "SETTLED";
+type ProfileTab = "OVERVIEW" | "BILLS" | "EXCHANGE" | "LEDGER";
+
+export default function JewelleryPartiesPage() {
+  const [summary, setSummary] = useState<any>({});
+  const [parties, setParties] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<FilterKind>("ALL");
+
+  // Add Customer Modal
+  const [showAdd, setShowAdd] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [newAddress, setNewAddress] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  // Selected Customer 360 Drawer
+  const [selected, setSelected] = useState<any | null>(null);
+  const [tab, setTab] = useState<ProfileTab>("OVERVIEW");
+
+  // Quick Jama / Payment inside Drawer
+  const [txType, setTxType] = useState<"JAMA_CREDIT" | "CASH_PAYMENT">("JAMA_CREDIT");
+  const [txMetal, setTxMetal] = useState<"GOLD" | "SILVER" | "CASH">("CASH");
+  const [txValue, setTxValue] = useState("");
+  const [txNotes, setTxNotes] = useState("");
+  const [submittingTx, setSubmittingTx] = useState(false);
+
+  const loadParties = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/jewellery/parties");
+      if (res.ok) {
+        const data = await res.json();
+        setSummary(data.summary || {});
+        setParties(data.parties || []);
+        if (selected) {
+          const updated = (data.parties || []).find((p: any) => p.id === selected.id);
+          if (updated) setSelected(updated);
+        }
+      } else {
+        toast.error("Failed to load jewellery customers");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadParties();
+  }, []);
+
+  const filtered = useMemo(() => {
+    return parties.filter((p) => {
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        if (!`${p.name} ${p.phone || ""} ${p.id}`.toLowerCase().includes(q)) return false;
+      }
+      if (filter === "GOLD_BAKI") return p.goldBaki > 0.001;
+      if (filter === "SILVER_BAKI") return p.silverBaki > 0.001;
+      if (filter === "CASH_BAKI") return p.cashBaki > 0.01;
+      if (filter === "SETTLED") {
+        return Math.abs(p.goldBaki) < 0.001 && Math.abs(p.silverBaki) < 0.001 && Math.abs(p.cashBaki) < 0.01;
+      }
+      return true;
+    });
+  }, [parties, search, filter]);
+
+  const handleCreateCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return toast.error("Customer name is required");
+    setCreating(true);
+    try {
+      const res = await fetch("/api/jewellery/parties", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newName, phone: newPhone, address: newAddress }),
+      });
+      if (res.ok) {
+        toast.success("Customer added");
+        setShowAdd(false);
+        setNewName("");
+        setNewPhone("");
+        setNewAddress("");
+        loadParties();
+      } else {
+        const err = await res.json();
+        toast.error(err.error || "Failed to add customer");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleQuickTx = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected) return;
+    const val = Number(txValue) || 0;
+    if (val <= 0) return toast.error("Enter a valid amount/weight");
+    setSubmittingTx(true);
+    try {
+      const res = await fetch("/api/jewellery/ledger", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          partyId: selected.id,
+          transactionId: `JWL_PTY_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          transactionType: txType,
+          direction: txType === "JAMA_CREDIT" ? "CREDIT" : "DEBIT",
+          goldWeight: txType === "JAMA_CREDIT" && txMetal === "GOLD" ? val : 0,
+          silverWeight: txType === "JAMA_CREDIT" && txMetal === "SILVER" ? val : 0,
+          cashAmount: txType === "CASH_PAYMENT" || txMetal === "CASH" ? val : 0,
+          notes: txNotes || undefined,
+        }),
+      });
+      if (res.ok) {
+        toast.success("Transaction recorded");
+        setTxValue("");
+        setTxNotes("");
+        loadParties();
+      } else {
+        const err = await res.json();
+        toast.error(err.error || "Failed to record transaction");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      setSubmittingTx(false);
+    }
+  };
+
+  return (
+    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-black text-slate-900">Jewellery Customers &amp; Parties</h1>
+          <p className="text-xs text-slate-500">
+            Independent Gold, Silver &amp; Cash Udhaar, Jama, Exchange &amp; Bill History
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={loadParties}
+            className="p-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAdd(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
+          >
+            <Plus className="w-4 h-4" /> Add Customer
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Summary Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+        <div className="bg-white border border-slate-200 rounded-2xl p-3.5">
+          <div className="text-[10px] font-bold uppercase text-slate-500">Customers</div>
+          <div className="text-xl font-black text-slate-900 mt-1">{summary.totalCustomers || 0}</div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-3.5">
+          <div className="text-[10px] font-bold uppercase text-slate-500">Jewellery Sales</div>
+          <div className="text-xl font-black text-slate-900 mt-1">₹{(summary.totalSales || 0).toFixed(2)}</div>
+        </div>
+        <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5">
+          <div className="text-[10px] font-bold uppercase text-amber-800">Gold Baki</div>
+          <div className="text-xl font-black text-slate-900 mt-1">{(summary.totalGoldBaki || 0).toFixed(3)} g</div>
+        </div>
+        <div className="bg-slate-100 border border-slate-200 rounded-2xl p-3.5">
+          <div className="text-[10px] font-bold uppercase text-slate-600">Silver Baki</div>
+          <div className="text-xl font-black text-slate-900 mt-1">{(summary.totalSilverBaki || 0).toFixed(3)} g</div>
+        </div>
+        <div className="bg-rose-50/60 border border-rose-200 rounded-2xl p-3.5">
+          <div className="text-[10px] font-bold uppercase text-rose-700">Cash Baki</div>
+          <div className="text-xl font-black text-rose-700 mt-1">₹{(summary.totalCashBaki || 0).toFixed(2)}</div>
+        </div>
+        <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5">
+          <div className="text-[10px] font-bold uppercase text-emerald-800">Exchange Credit</div>
+          <div className="text-xl font-black text-emerald-700 mt-1">₹{(summary.totalExchangeCredit || 0).toFixed(2)}</div>
+        </div>
+      </div>
+
+      {/* Search & Filter Bar */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-sm">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by customer name, mobile number, or ID..."
+            className="w-full pl-10 pr-3 py-2 rounded-xl border border-slate-200 text-xs"
+          />
+        </div>
+        <div className="flex items-center gap-1.5 overflow-x-auto">
+          {(
+            [
+              { id: "ALL", label: "All" },
+              { id: "GOLD_BAKI", label: "Gold Baki" },
+              { id: "SILVER_BAKI", label: "Silver Baki" },
+              { id: "CASH_BAKI", label: "Cash Baki" },
+              { id: "SETTLED", label: "Settled" },
+            ] as { id: FilterKind; label: string }[]
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setFilter(f.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap ${
+                filter === f.id ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Customer Table */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm overflow-x-auto">
+        {loading ? (
+          <div className="py-12 text-center text-xs text-slate-500">Loading jewellery customers...</div>
+        ) : filtered.length === 0 ? (
+          <div className="py-12 text-center text-xs text-slate-500">No customers match your filter.</div>
+        ) : (
+          <table className="w-full text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200 text-slate-500 text-left">
+                <th className="py-2.5 pr-3">Customer</th>
+                <th className="py-2.5 pr-3">Phone</th>
+                <th className="py-2.5 pr-3 text-right">Bills</th>
+                <th className="py-2.5 pr-3 text-right">Total Purchase</th>
+                <th className="py-2.5 pr-3 text-right">Gold Baki</th>
+                <th className="py-2.5 pr-3 text-right">Silver Baki</th>
+                <th className="py-2.5 pr-3 text-right">Cash Baki</th>
+                <th className="py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((p) => (
+                <tr
+                  key={p.id}
+                  onClick={() => setSelected(p)}
+                  className="border-b border-slate-100 hover:bg-slate-50 cursor-pointer"
+                >
+                  <td className="py-2.5 pr-3 font-bold text-slate-900">{p.name}</td>
+                  <td className="py-2.5 pr-3 text-slate-500">{p.phone || "-"}</td>
+                  <td className="py-2.5 pr-3 text-right">{p.totalBills}</td>
+                  <td className="py-2.5 pr-3 text-right font-bold">₹{p.totalPurchases.toFixed(2)}</td>
+                  <td className="py-2.5 pr-3 text-right font-bold text-amber-700">{p.goldBaki.toFixed(3)} g</td>
+                  <td className="py-2.5 pr-3 text-right font-bold text-slate-700">{p.silverBaki.toFixed(3)} g</td>
+                  <td className="py-2.5 pr-3 text-right font-bold text-rose-700">₹{p.cashBaki.toFixed(2)}</td>
+                  <td className="py-2.5 text-right">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelected(p);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold"
+                    >
+                      View 360°
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Add Customer Modal */}
+      {showAdd && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black text-slate-900">Add Jewellery Customer</h3>
+              <button onClick={() => setShowAdd(false)} className="p-1 rounded-lg hover:bg-slate-100">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateCustomer} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Customer Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Mobile Number</label>
+                <input
+                  type="text"
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Address</label>
+                <input
+                  type="text"
+                  value={newAddress}
+                  onChange={(e) => setNewAddress(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold">
+                  Cancel
+                </button>
+                <button type="submit" disabled={creating} className="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">
+                  {creating ? "Saving..." : "Save Customer"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Customer 360° Drawer */}
+      {selected && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex justify-end">
+          <div className="bg-white w-full max-w-3xl h-full flex flex-col shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-slate-200 flex items-start justify-between bg-slate-50">
+              <div>
+                <h2 className="text-lg font-black text-slate-900">{selected.name}</h2>
+                <div className="flex items-center gap-3 text-xs text-slate-500 mt-0.5">
+                  <span className="inline-flex items-center gap-1">
+                    <Phone className="w-3 h-3" /> {selected.phone || "No mobile"}
+                  </span>
+                  {selected.address && (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="w-3 h-3" /> {selected.address}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/dashboard/jewellery/ledger"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-indigo-600"
+                >
+                  Full Ledger <ExternalLink className="w-3 h-3" />
+                </Link>
+                <button onClick={() => setSelected(null)} className="p-2 rounded-xl border border-slate-200 bg-white">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 border-b border-slate-200 grid grid-cols-3 gap-3">
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                <div className="text-[10px] font-bold uppercase text-amber-800">Gold Baki</div>
+                <div className="text-lg font-black text-slate-900">{selected.goldBaki.toFixed(3)} g</div>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-100 border border-slate-200">
+                <div className="text-[10px] font-bold uppercase text-slate-600">Silver Baki</div>
+                <div className="text-lg font-black text-slate-900">{selected.silverBaki.toFixed(3)} g</div>
+              </div>
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                <div className="text-[10px] font-bold uppercase text-emerald-800">Cash Baki</div>
+                <div className="text-lg font-black text-slate-900">₹{selected.cashBaki.toFixed(2)}</div>
+              </div>
+            </div>
+
+            <div className="px-4 pt-2 border-b border-slate-200 flex gap-3">
+              {(
+                [
+                  { id: "OVERVIEW", label: "Overview & Collect" },
+                  { id: "BILLS", label: `Bills (${selected.estimates?.length || 0})` },
+                  { id: "EXCHANGE", label: "Exchange History" },
+                  { id: "LEDGER", label: `Ledger (${selected.ledgerEntries?.length || 0})` },
+                ] as { id: ProfileTab; label: string }[]
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setTab(t.id)}
+                  className={`py-2 text-xs font-bold border-b-2 ${
+                    tab === t.id ? "border-slate-900 text-slate-900" : "border-transparent text-slate-500"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {tab === "OVERVIEW" ? (
+                <form onSubmit={handleQuickTx} className="border border-slate-200 rounded-2xl p-4 space-y-3 bg-slate-50">
+                  <div className="text-xs font-black uppercase text-slate-700">Quick Collect / Jama</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <select
+                      value={txType}
+                      onChange={(e) => setTxType(e.target.value as any)}
+                      className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold"
+                    >
+                      <option value="JAMA_CREDIT">Jama (Customer Gave)</option>
+                      <option value="CASH_PAYMENT">Payment (To Customer)</option>
+                    </select>
+                    <select
+                      value={txMetal}
+                      onChange={(e) => setTxMetal(e.target.value as any)}
+                      disabled={txType === "CASH_PAYMENT"}
+                      className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold"
+                    >
+                      <option value="CASH">Cash (₹)</option>
+                      <option value="GOLD">Gold (g)</option>
+                      <option value="SILVER">Silver (g)</option>
+                    </select>
+                    <input
+                      type="number"
+                      step="0.001"
+                      required
+                      value={txValue}
+                      onChange={(e) => setTxValue(e.target.value)}
+                      placeholder="Amount / Weight"
+                      className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={txNotes}
+                      onChange={(e) => setTxNotes(e.target.value)}
+                      placeholder="Optional note..."
+                      className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                    />
+                    <button
+                      type="submit"
+                      disabled={submittingTx}
+                      className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
+                    >
+                      {submittingTx ? "Saving..." : "Record"}
+                    </button>
+                  </div>
+                </form>
+              ) : tab === "BILLS" ? (
+                <div className="space-y-2">
+                  {(selected.estimates || []).map((est: any) => (
+                    <div key={est.id} className="border border-slate-200 rounded-xl p-3 flex justify-between items-center text-xs">
+                      <div>
+                        <div className="font-bold text-slate-900">{est.billNumber}</div>
+                        <div className="text-slate-500">{new Date(est.createdAt).toLocaleString("en-IN")}</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-black">₹{Number(est.finalAmount || 0).toFixed(2)}</div>
+                        {Number(est.totalExchangeValue || 0) > 0 && (
+                          <div className="text-emerald-700 font-bold">Exch: -₹{Number(est.totalExchangeValue).toFixed(2)}</div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : tab === "EXCHANGE" ? (
+                <div className="space-y-2">
+                  {(selected.estimates || [])
+                    .flatMap((e: any) => e.exchangeItems || [])
+                    .map((ex: any) => (
+                      <div key={ex.id} className="border border-slate-200 rounded-xl p-3 flex justify-between text-xs">
+                        <div>
+                          <div className="font-bold">{ex.itemName} ({ex.metalType})</div>
+                          <div className="text-slate-500">Net: {Number(ex.netWeight).toFixed(3)}g · Fine: {Number(ex.fineWeight).toFixed(3)}g</div>
+                        </div>
+                        <div className="font-black text-emerald-700">-₹{Number(ex.exchangeValue).toFixed(2)}</div>
+                      </div>
+                    ))}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {(selected.ledgerEntries || []).map((le: any) => (
+                    <div key={le.id} className="border border-slate-200 rounded-xl p-3 flex justify-between text-xs">
+                      <div>
+                        <div className="font-bold">{le.transactionType} ({le.direction})</div>
+                        <div className="text-slate-500">{new Date(le.createdAt).toLocaleString("en-IN")}</div>
+                      </div>
+                      <div className="text-right font-bold">
+                        {Number(le.goldWeight) > 0 && <div>{le.goldWeight}g Au</div>}
+                        {Number(le.silverWeight) > 0 && <div>{le.silverWeight}g Ag</div>}
+                        {Number(le.cashAmount) > 0 && <div>₹{le.cashAmount}</div>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

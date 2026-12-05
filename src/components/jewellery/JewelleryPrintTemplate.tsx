@@ -120,39 +120,64 @@ export default function JewelleryPrintTemplate({
         <span>Silver Bhav: ₹{estimate.silverRate} ({estimate.silverRateUnit === "PER_10G" ? "/10g" : "/kg"})</span>
       </div>
 
-      {/* Items Table (table-fixed prevents right-edge clipping on A5/80mm/58mm) */}
-      <table className="w-full table-fixed border-collapse text-[8.5px] sm:text-[9.5px] mb-2">
-        <thead>
-          <tr className="border-y border-black bg-slate-50 font-bold">
-            <th className="py-1 px-0.5 text-left w-[24%]">Item</th>
-            <th className="py-1 px-0.5 text-right w-[11%]">Gross</th>
-            <th className="py-1 px-0.5 text-right w-[9%]">Less</th>
-            <th className="py-1 px-0.5 text-right w-[11%]">Net</th>
-            <th className="py-1 px-0.5 text-right w-[9%]">Tunch</th>
-            <th className="py-1 px-0.5 text-right w-[11%]">Fine</th>
-            <th className="py-1 px-0.5 text-right w-[9%]">Labour</th>
-            <th className="py-1 px-0.5 text-right w-[8%]">Lab.</th>
-            <th className="py-1 px-0.5 text-right w-[8%]">Amt</th>
-          </tr>
-        </thead>
-        <tbody>
+      {/* Items: Stacked receipt layout for 58mm/80mm thermal, 9-column table for A5/A4 */}
+      {paperSize === "58mm" || paperSize === "80mm" ? (
+        <div className="border-y border-black py-1 mb-2 space-y-1.5 text-[10px]">
           {estimate.items.map((it, i) => (
-            <tr key={i} className="border-b border-dashed border-slate-300">
-              <td className="py-1 px-0.5 font-semibold truncate">
-                {it.itemName} <span className="text-[8px] text-slate-600">({it.metalType[0]})</span>
-              </td>
-              <td className="py-1 px-0.5 text-right">{it.grossWeight.toFixed(3)}</td>
-              <td className="py-1 px-0.5 text-right">{it.lessWeight.toFixed(3)}</td>
-              <td className="py-1 px-0.5 text-right">{it.netWeight.toFixed(3)}</td>
-              <td className="py-1 px-0.5 text-right">{it.tunch}%</td>
-              <td className="py-1 px-0.5 text-right font-bold">{it.fineWeight.toFixed(3)}</td>
-              <td className="py-1 px-0.5 text-right">₹{(it.labourAmount || 0).toFixed(0)}</td>
-              <td className="py-1 px-0.5 text-right">₹{(it.labCharge || 0).toFixed(0)}</td>
-              <td className="py-1 px-0.5 text-right">₹{(it.customAmount || 0).toFixed(0)}</td>
-            </tr>
+            <div key={i} className="border-b border-dashed border-slate-300 pb-1 last:border-0 last:pb-0">
+              <div className="flex justify-between font-bold">
+                <span>
+                  {i + 1}. {it.itemName} ({it.metalType[0]})
+                </span>
+                <span>₹{(it.labourAmount || 0).toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-[9px] text-slate-700">
+                <span>G:{it.grossWeight.toFixed(3)} L:{it.lessWeight.toFixed(3)} N:{it.netWeight.toFixed(3)}</span>
+                <span>T:{it.tunch}% F:{it.fineWeight.toFixed(3)}g</span>
+              </div>
+              {((it.labCharge || 0) > 0 || (it.customAmount || 0) > 0) && (
+                <div className="flex justify-between text-[9px] text-slate-700">
+                  <span>Lab: ₹{(it.labCharge || 0).toFixed(0)}</span>
+                  <span>Amt: ₹{(it.customAmount || 0).toFixed(0)}</span>
+                </div>
+              )}
+            </div>
           ))}
-        </tbody>
-      </table>
+        </div>
+      ) : (
+        <table className="w-full table-fixed border-collapse text-[8.5px] sm:text-[9.5px] mb-2">
+          <thead>
+            <tr className="border-y border-black bg-slate-50 font-bold">
+              <th className="py-1 px-0.5 text-left w-[24%]">Item</th>
+              <th className="py-1 px-0.5 text-right w-[11%]">Gross</th>
+              <th className="py-1 px-0.5 text-right w-[9%]">Less</th>
+              <th className="py-1 px-0.5 text-right w-[11%]">Net</th>
+              <th className="py-1 px-0.5 text-right w-[9%]">Tunch</th>
+              <th className="py-1 px-0.5 text-right w-[11%]">Fine</th>
+              <th className="py-1 px-0.5 text-right w-[9%]">Labour</th>
+              <th className="py-1 px-0.5 text-right w-[8%]">Lab.</th>
+              <th className="py-1 px-0.5 text-right w-[8%]">Amt</th>
+            </tr>
+          </thead>
+          <tbody>
+            {estimate.items.map((it, i) => (
+              <tr key={i} className="border-b border-dashed border-slate-300">
+                <td className="py-1 px-0.5 font-semibold truncate">
+                  {it.itemName} <span className="text-[8px] text-slate-600">({it.metalType[0]})</span>
+                </td>
+                <td className="py-1 px-0.5 text-right">{it.grossWeight.toFixed(3)}</td>
+                <td className="py-1 px-0.5 text-right">{it.lessWeight.toFixed(3)}</td>
+                <td className="py-1 px-0.5 text-right">{it.netWeight.toFixed(3)}</td>
+                <td className="py-1 px-0.5 text-right">{it.tunch}%</td>
+                <td className="py-1 px-0.5 text-right font-bold">{it.fineWeight.toFixed(3)}</td>
+                <td className="py-1 px-0.5 text-right">₹{(it.labourAmount || 0).toFixed(0)}</td>
+                <td className="py-1 px-0.5 text-right">₹{(it.labCharge || 0).toFixed(0)}</td>
+                <td className="py-1 px-0.5 text-right">₹{(it.customAmount || 0).toFixed(0)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
 
       {/* Multiple Jama Entries Breakdown (Jewar Wapas / Kacha Sona / Jama) */}
       {Array.isArray(estimate.jamaEntries) && estimate.jamaEntries.length > 0 && (

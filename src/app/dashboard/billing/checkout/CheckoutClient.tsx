@@ -3055,6 +3055,21 @@ export default function CheckoutClient() {
       return;
     }
 
+    const isClothingMeasurement =
+      /fashion|clothing|fabric|textile/i.test(String((business as any)?.businessType || "")) ||
+      Boolean((item as any).isMeasurementBased) ||
+      /clothing|fabric|textile|cloth/i.test(String((item as any).category?.name || (item as any).categoryName || "")) ||
+      ["meter", "metre", "m", "feet", "ft", "inch", "cm"].includes(String((item as any).unit || "").toLowerCase());
+
+    if (isClothingMeasurement) {
+      setMeasurementModalItem(item);
+      setMeasurementDesc(item.name);
+      setMeasurementQty("1.00");
+      setMeasurementUnit((item as any).unit || "Meter");
+      setMeasurementRate(String(item.price || 0));
+      return;
+    }
+
     setItems((prev) => {
       const existing = prev.find((i) => i.id === item.id);
       if (existing) {
@@ -3720,6 +3735,11 @@ export default function CheckoutClient() {
   const [discountCode, setDiscountCode] = useState("");
   const [appliedOffer, setAppliedOffer] = useState<any>(null);
   const [discountAmt, setDiscountAmt] = useState(0);
+  const [measurementModalItem, setMeasurementModalItem] = useState<any | null>(null);
+  const [measurementDesc, setMeasurementDesc] = useState("");
+  const [measurementQty, setMeasurementQty] = useState("1");
+  const [measurementUnit, setMeasurementUnit] = useState("Meter");
+  const [measurementRate, setMeasurementRate] = useState("");
 
   // Reset discount & enabled custom charges whenever cart becomes empty
   useEffect(() => {
@@ -11683,6 +11703,135 @@ export default function CheckoutClient() {
           )}
         </AnimatePresence>,
         document.body
+      )}
+
+      {measurementModalItem && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-700">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  Clothing / Fabric Measurement
+                </h3>
+                <p className="text-xs text-slate-500">Item: {measurementModalItem.name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMeasurementModalItem(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const qty = Number(measurementQty) || 0;
+                const rate = Number(measurementRate) || 0;
+                if (qty <= 0) return;
+                kravy.add();
+                setItems((prev) => [
+                  ...prev,
+                  {
+                    id: `${measurementModalItem.id}__${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                    itemId: measurementModalItem.id,
+                    name: `${measurementDesc.trim() || measurementModalItem.name} (${qty} ${measurementUnit})`,
+                    qty,
+                    printedQty: 0,
+                    rate,
+                    gst: measurementModalItem.gst ?? null,
+                    hsnCode: measurementModalItem.hsnCode || "",
+                    taxStatus: measurementModalItem.taxStatus || "Without Tax",
+                    isNew: true,
+                  },
+                ]);
+                setMeasurementModalItem(null);
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  Custom Description / Color / Design
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={measurementDesc}
+                  onChange={(e) => setMeasurementDesc(e.target.value)}
+                  placeholder="e.g., Blue Printed Cotton"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Measurement
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    value={measurementQty}
+                    onChange={(e) => setMeasurementQty(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Unit
+                  </label>
+                  <select
+                    value={measurementUnit}
+                    onChange={(e) => setMeasurementUnit(e.target.value)}
+                    className="w-full px-2 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-bold"
+                  >
+                    <option value="Meter">Meter</option>
+                    <option value="Feet">Feet</option>
+                    <option value="Inch">Inch</option>
+                    <option value="CM">CM</option>
+                    <option value="Piece">Piece</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Rate (₹/{measurementUnit})
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    required
+                    value={measurementRate}
+                    onChange={(e) => setMeasurementRate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-bold"
+                  />
+                </div>
+              </div>
+              <div className="bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-xl p-3 flex justify-between items-center">
+                <span className="text-xs font-bold text-indigo-800 dark:text-indigo-300">Total Amount</span>
+                <span className="text-lg font-black text-indigo-900 dark:text-white">
+                  ₹{((Number(measurementQty) || 0) * (Number(measurementRate) || 0)).toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setMeasurementModalItem(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+                >
+                  Add to Bill
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </>
   );

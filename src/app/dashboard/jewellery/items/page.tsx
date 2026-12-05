@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
+import { createPortal } from "react-dom";
 import {
   Plus,
   Search,
@@ -577,12 +578,12 @@ export default function JewelleryItemsPage() {
       </div>
 
       {/* Add / Edit Item Modal (680px SaaS 3-Section Layout) */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto" onClick={() => setModalOpen(false)}>
+      {modalOpen && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4" onClick={() => setModalOpen(false)}>
           <form
             onSubmit={handleSave}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl w-full max-w-[680px] max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden"
+            className="bg-white rounded-none md:rounded-2xl w-full md:max-w-[680px] h-[100dvh] md:h-auto md:max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden"
           >
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
@@ -770,13 +771,14 @@ export default function JewelleryItemsPage() {
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Manage Categories Modal */}
-      {catModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setCatModalOpen(false)}>
-          <div className="bg-white rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl border border-slate-200" onClick={(e) => e.stopPropagation()}>
+      {catModalOpen && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4" onClick={() => setCatModalOpen(false)}>
+          <div className="bg-white rounded-none md:rounded-2xl w-full md:max-w-md h-[100dvh] md:h-auto md:max-h-[85vh] flex flex-col p-5 md:p-6 space-y-4 shadow-2xl border border-slate-200 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h2 className="text-base font-black text-slate-900">Jewellery Categories</h2>
@@ -859,7 +861,8 @@ export default function JewelleryItemsPage() {
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

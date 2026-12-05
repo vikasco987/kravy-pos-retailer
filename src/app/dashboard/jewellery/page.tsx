@@ -1,13 +1,15 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
-import { Plus, Trash2, Printer, Settings, Save, RefreshCw, Download } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Plus, Trash2, Printer, Settings, Save, RefreshCw, Download, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { generateJewelleryA4Pdf } from "@/lib/jewellery/pdf-generator";
 import {
   calculateJewelleryItem,
   calculateEstimateSummary,
   calculateExchangeItem,
+  parseLessExpression,
   JewelleryItemInput,
   JewelleryExchangeInput,
   JewelleryRateConfig,
@@ -37,6 +39,14 @@ export default function JewelleryEstimatePage() {
   const [pastBills, setPastBills] = useState<any[]>([]);
   const [pastBillsLoading, setPastBillsLoading] = useState(false);
   const [pastBillsSearch, setPastBillsSearch] = useState("");
+  const [showRatesModal, setShowRatesModal] = useState(false);
+  const [showCustomerModal, setShowCustomerModal] = useState(false);
+  const [newCustName, setNewCustName] = useState("");
+  const [newCustPhone, setNewCustPhone] = useState("");
+  const [creatingCust, setCreatingCust] = useState(false);
+  const [mobileEditIdx, setMobileEditIdx] = useState<number | null>(null);
+  const [mobileExchangeEditIdx, setMobileExchangeEditIdx] = useState<number | null>(null);
+  const [expandedMobileCards, setExpandedMobileCards] = useState<Record<number, boolean>>({});
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [items, setItems] = useState<JewelleryItemInput[]>([
@@ -210,7 +220,12 @@ export default function JewelleryEstimatePage() {
   );
 
   const netPayableAmount = useMemo(
-    () => Number((summary.finalAmount - totalExchangeValue).toFixed(2)),
+    () => Math.max(0, Number((summary.finalAmount - totalExchangeValue).toFixed(2))),
+    [summary.finalAmount, totalExchangeValue]
+  );
+
+  const excessExchangeCredit = useMemo(
+    () => Math.max(0, Number((totalExchangeValue - summary.finalAmount).toFixed(2))),
     [summary.finalAmount, totalExchangeValue]
   );
 
@@ -272,214 +287,64 @@ export default function JewelleryEstimatePage() {
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900">Jewellery Rough Estimate</h1>
-          <p className="text-xs text-slate-500">Isolated Gold / Silver weight, Tunch, Labour, Jama &amp; Baki module</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <a
-            href="/dashboard/jewellery/select"
-            className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-black"
-          >
-            + Select Items (POS)
-          </a>
-          <select
-            value={paperSize}
-            onChange={(e) => setPaperSize(e.target.value as any)}
-            className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-white"
-          >
-            <option value="58mm">58mm Thermal</option>
-            <option value="80mm">80mm Thermal</option>
-            <option value="A5">A5 Estimate</option>
-            <option value="A4">A4 Page</option>
-          </select>
-          <button
-            type="button"
-            onClick={() => {
-              setShowPastBills(true);
-              setPastBillsLoading(true);
-              fetch("/api/jewellery/estimates?limit=30")
-                .then((r) => (r.ok ? r.json() : { estimates: [] }))
-                .then((d) => setPastBills(d.estimates || []))
-                .finally(() => setPastBillsLoading(false));
-            }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 text-xs font-bold hover:bg-slate-50"
-          >
-            Past Bills
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              generateJewelleryA4Pdf({
-                shopName: profile?.businessName || "Jewellery Store",
-                shopAddress: profile?.businessAddress,
-                shopPhone: profile?.contactPersonPhone,
-                estimate: {
-                  billNumber: savedEstimate?.billNumber || "JWL/PREVIEW",
-                  createdAt: savedEstimate?.createdAt,
-                  customerName: customerName || "Walk-in Customer",
-                  customerPhone,
-                  ...rates,
-                  ...summary,
-                  oldGoldBalance,
-                  oldSilverBalance,
-                  oldCashBalance,
-                  jamaGoldWeight,
-                  jamaSilverWeight,
-                  cashJama,
-                  totalExchangeValue,
-                  netPayableAmount,
-                  notes,
-                  items: calculatedItems,
-                  exchangeItems: calculatedExchangeItems,
-                },
-              });
-              toast.success("A4 PDF downloaded");
-            }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
-          >
-            <Download size={14} /> Download PDF (A4)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setPaperSize("A4");
-              setTimeout(() => window.print(), 100);
-            }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
-          >
-            <Printer size={14} /> Print A4
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setPaperSize("80mm");
-              setTimeout(() => window.print(), 100);
-            }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
-          >
-            <Printer size={14} /> Print 3 Inch
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
-          >
-            <Printer size={14} /> Print Estimate
-          </button>
+    <div className="p-4 md:p-6 pb-24 md:pb-8 max-w-7xl mx-auto space-y-5">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="pl-12 md:pl-0">
+          <h1 className="text-xl md:text-2xl font-black text-slate-900">Jewellery Rough Estimate</h1>
         </div>
       </div>
 
-      {/* Daily Rates Bar */}
-      <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
-        <div>
-          <label className="text-[10px] font-bold uppercase text-amber-800 block mb-1">Gold Rate (₹)</label>
-          <input
-            type="number"
-            value={rates.goldRate}
-            onChange={(e) => setRates({ ...rates, goldRate: Number(e.target.value) })}
-            className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm font-bold"
-          />
+      {/* Compact Daily Rates Preview Bar */}
+      <div className="bg-amber-50/80 border border-amber-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-3 text-xs font-bold text-slate-800">
+          <span>
+            Gold: <strong className="text-amber-800">₹{rates.goldRate}</strong>{" "}
+            <span className="text-[11px] text-slate-500">({rates.goldRateUnit === "PER_10G" ? "/10g" : "/g"})</span>
+          </span>
+          <span className="text-slate-300">|</span>
+          <span>
+            Silver: <strong className="text-slate-900">₹{rates.silverRate}</strong>{" "}
+            <span className="text-[11px] text-slate-500">({rates.silverRateUnit === "PER_KG" ? "/kg" : "/g"})</span>
+          </span>
         </div>
-        <div>
-          <label className="text-[10px] font-bold uppercase text-amber-800 block mb-1">Gold Unit</label>
-          <select
-            value={rates.goldRateUnit}
-            onChange={(e) => setRates({ ...rates, goldRateUnit: e.target.value as any })}
-            className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-bold"
-          >
-            <option value="PER_10G">Per 10 Gram</option>
-          </select>
-        </div>
-        <div>
-          <label className="text-[10px] font-bold uppercase text-slate-700 block mb-1">Silver Rate (₹)</label>
-          <input
-            type="number"
-            value={rates.silverRate}
-            onChange={(e) => setRates({ ...rates, silverRate: Number(e.target.value) })}
-            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold"
-          />
-        </div>
-        <div>
-          <label className="text-[10px] font-bold uppercase text-slate-700 block mb-1">Silver Unit</label>
-          <select
-            value={rates.silverRateUnit}
-            onChange={(e) => setRates({ ...rates, silverRateUnit: e.target.value as any })}
-            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
-          >
-            <option value="PER_KG">Per 1 KG</option>
-            <option value="PER_10G">Per 10 Gram</option>
-          </select>
+        <a
+          href="/dashboard/jewellery/rates"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
+        >
+          <Settings size={13} /> Edit Rates
+        </a>
+      </div>
+
+      {/* Customer Card + Popup Trigger */}
+      <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[10px] font-bold uppercase text-slate-400">Customer</div>
+          <div className="text-sm font-black text-slate-900 truncate">
+            {customerName || "Walk-in / New Customer"}
+          </div>
+          {customerPhone && (
+            <div className="text-xs text-slate-500">{customerPhone}</div>
+          )}
         </div>
         <button
           type="button"
-          onClick={handleSaveRates}
-          className="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 h-10"
+          onClick={() => setShowCustomerModal(true)}
+          className="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 shrink-0"
         >
-          <Settings size={14} /> Save Rates
+          {customerName ? "Change / Edit" : "+ Add Customer"}
         </button>
       </div>
 
-      {/* Customer Info + Auto-Balance Selector */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
-        <div>
-          <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">Search Existing Customer</label>
-          <input
-            type="text"
-            placeholder="Filter by name/phone..."
-            value={partySearch}
-            onChange={(e) => setPartySearch(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-          />
-        </div>
-        <div>
-          <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">Select Customer (Auto-Balance)</label>
-          <select
-            value={partyId}
-            onChange={(e) => handleSelectParty(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold bg-white"
-          >
-            <option value="">-- Walk-in / New Customer --</option>
-            {parties
-              .filter((p) => `${p.name} ${p.phone}`.toLowerCase().includes(partySearch.toLowerCase()))
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.phone})
-                </option>
-              ))}
-          </select>
-        </div>
-        <div>
-          <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">Customer Name (M/S)</label>
-          <input
-            type="text"
-            placeholder="Enter customer name..."
-            value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold"
-          />
-        </div>
-        <div>
-          <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">Phone Number</label>
-          <input
-            type="text"
-            placeholder="Optional phone..."
-            value={customerPhone}
-            onChange={(e) => setCustomerPhone(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold"
-          />
-        </div>
-      </div>
-
-      {/* Items Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 overflow-x-auto">
+      {/* Items Section: Desktop Table + Mobile Cards */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-black uppercase tracking-wider text-slate-700">Estimate Items</h2>
+          <h2 className="text-sm font-black uppercase tracking-wider text-slate-700">
+            Estimate Items ({items.length})
+          </h2>
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              const nextIdx = items.length;
               setItems((prev) => [
                 ...prev,
                 {
@@ -491,12 +356,152 @@ export default function JewelleryEstimatePage() {
                   labourType: "PER_GRAM",
                   labourRate: 500,
                 },
-              ])
-            }
+              ]);
+              if (typeof window !== "undefined" && window.innerWidth < 768) {
+                setMobileEditIdx(nextIdx);
+              }
+            }}
             className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1"
           >
             <Plus size={14} /> Add Item
           </button>
+        </div>
+
+        {/* Mobile Card View */}
+        <div className="md:hidden space-y-3">
+          {calculatedItems.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
+              No items added yet. Tap <strong>+ Add Item</strong> above.
+            </div>
+          ) : (
+            <>
+              {calculatedItems.map((it, idx) => {
+                const isExpanded = !!expandedMobileCards[idx];
+                return (
+                  <div key={idx} className="border border-slate-200 rounded-2xl p-3.5 space-y-2.5 bg-white shadow-2xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <span className="text-xs font-black text-slate-400 mt-0.5">
+                          {String(idx + 1).padStart(2, "0")}
+                        </span>
+                        <div className="min-w-0">
+                          <div className={`text-sm font-black break-words leading-snug ${!it.itemName?.trim() ? "text-amber-700 italic" : "text-slate-900"}`}>
+                            {it.itemName?.trim() || "Unnamed Item"}
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                it.metalType === "GOLD"
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-slate-200 text-slate-700"
+                              }`}
+                            >
+                              {it.metalType}
+                            </span>
+                            {!it.itemName?.trim() && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                Incomplete
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setMobileEditIdx(idx)}
+                          className="px-2.5 py-1.5 rounded-xl bg-slate-100 text-[11px] font-bold text-slate-700 hover:bg-slate-200"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`Remove "${it.itemName || `Item #${idx + 1}`}"?`)) {
+                              setItems((prev) => prev.filter((_, i) => i !== idx));
+                            }
+                          }}
+                          className="p-1.5 rounded-xl text-rose-500 hover:bg-rose-50"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+                      <div className="flex justify-between px-2 py-1 rounded-lg bg-slate-50">
+                        <span className="text-slate-500">Gross</span>
+                        <span className="font-semibold">{it.grossWeight.toFixed(3)} g</span>
+                      </div>
+                      <div className="flex justify-between px-2 py-1 rounded-lg bg-slate-50">
+                        <span className="text-slate-500">Less</span>
+                        <span className="font-semibold">{it.lessWeight.toFixed(3)} g</span>
+                      </div>
+                      <div className="flex justify-between px-2 py-1 rounded-lg bg-slate-100">
+                        <span className="text-slate-600 font-bold">Net</span>
+                        <span className="font-black text-slate-900">{it.netWeight.toFixed(3)} g</span>
+                      </div>
+                      <div className="flex justify-between px-2 py-1 rounded-lg bg-slate-50">
+                        <span className="text-slate-500">Tunch</span>
+                        <span className="font-bold">{it.tunch}%</span>
+                      </div>
+                      <div className="flex justify-between px-2 py-1.5 rounded-lg bg-amber-50 border border-amber-200/80">
+                        <span className="text-amber-800 font-bold">Fine</span>
+                        <span className="font-black text-amber-900">{it.fineWeight.toFixed(3)} g</span>
+                      </div>
+                      <div className="flex justify-between px-2 py-1.5 rounded-lg bg-slate-50">
+                        <span className="text-slate-600 font-bold">Labour</span>
+                        <span className="font-black text-slate-900">₹{it.labourAmount.toFixed(2)}</span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedMobileCards((prev) => ({ ...prev, [idx]: !prev[idx] }))
+                      }
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600"
+                    >
+                      <span>{isExpanded ? "Hide Details" : "More Details"}</span>
+                      <ChevronDown
+                        size={13}
+                        className={`transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`}
+                      />
+                    </button>
+
+                    {isExpanded && (
+                      <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100 text-[11px] text-slate-600">
+                        <div>Type: <strong className="text-slate-900">{it.labourType}</strong></div>
+                        <div>Rate: <strong className="text-slate-900">₹{it.labourRate}</strong></div>
+                        <div>Lab. Charge: <strong className="text-slate-900">₹{(it.labCharge || 0).toFixed(2)}</strong></div>
+                        <div>Custom Amt: <strong className="text-slate-900">₹{(it.customAmount || 0).toFixed(2)}</strong></div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {/* Mobile Estimate Items Totals */}
+              <div className="bg-slate-900 text-white rounded-2xl p-3.5 grid grid-cols-3 gap-2 text-center text-xs">
+                <div>
+                  <div className="text-[10px] text-slate-400 uppercase">Total Net</div>
+                  <div className="font-black">
+                    {calculatedItems.reduce((s, i) => s + i.netWeight, 0).toFixed(3)} g
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-amber-300 uppercase">Total Fine</div>
+                  <div className="font-black text-amber-300">
+                    {calculatedItems.reduce((s, i) => s + i.fineWeight, 0).toFixed(3)} g
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400 uppercase">Total Labour</div>
+                  <div className="font-black">₹{summary.totalLabour.toFixed(2)}</div>
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         <datalist id="jewellery-item-master-list">
@@ -504,6 +509,8 @@ export default function JewelleryEstimatePage() {
             <option key={si.id} value={si.itemName} />
           ))}
         </datalist>
+
+        <div className="hidden md:block overflow-x-auto">
 
         <table className="w-full text-xs">
           <thead>
@@ -599,10 +606,16 @@ export default function JewelleryEstimatePage() {
                   </td>
                   <td className="py-2 px-1">
                     <input
-                      type="number"
-                      step="0.001"
-                      value={it.lessWeight}
-                      onChange={(e) => updateItem(idx, { lessWeight: Number(e.target.value) })}
+                      type="text"
+                      inputMode="decimal"
+                      defaultValue={it.lessWeight}
+                      key={`less-${idx}-${it.lessWeight}`}
+                      onBlur={(e) => {
+                        const parsed = parseLessExpression(e.target.value, rates.weightPrecision);
+                        updateItem(idx, { lessWeight: parsed });
+                      }}
+                      title="Supports numbers or expressions like 1.7*11+2*4"
+                      placeholder="0 or 1.7*11"
                       className="w-20 px-2 py-1.5 rounded-lg border border-slate-200 text-right font-mono"
                     />
                   </td>
@@ -671,6 +684,7 @@ export default function JewelleryEstimatePage() {
             })}
           </tbody>
         </table>
+        </div>
       </div>
 
       {/* Old Balance & Jama */}
@@ -757,121 +771,91 @@ export default function JewelleryEstimatePage() {
           </div>
           <button
             type="button"
-            onClick={handleAddExchangeItem}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
+            onClick={() => {
+              const nextIdx = exchangeItems.length;
+              handleAddExchangeItem();
+              setMobileExchangeEditIdx(nextIdx);
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 shrink-0"
           >
-            <Plus size={14} /> Add Old Gold / Silver Exchange
+            <Plus size={14} /> Add Old Gold / Silver
           </button>
         </div>
 
         {calculatedExchangeItems.length > 0 && (
-          <div className="space-y-2">
+          <div className="space-y-3">
             {calculatedExchangeItems.map((ex, idx) => (
               <div
                 key={idx}
-                className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-2 items-end bg-amber-50/50 border border-amber-200/80 rounded-xl p-2.5"
+                className="border border-amber-200 rounded-2xl p-3 space-y-2 bg-amber-50/40"
               >
-                <div className="col-span-2 sm:col-span-2">
-                  <label className="text-[10px] font-bold text-slate-500 block">Description</label>
-                  <input
-                    type="text"
-                    value={exchangeItems[idx].itemName}
-                    onChange={(e) => {
-                      const next = [...exchangeItems];
-                      next[idx] = { ...next[idx], itemName: e.target.value };
-                      setExchangeItems(next);
-                    }}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold"
-                  />
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <span className="text-xs font-black text-amber-700 mt-0.5">
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-black text-slate-900 break-words leading-snug">
+                        {ex.itemName || "Old Metal"}
+                      </div>
+                      <span
+                        className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-black ${
+                          ex.metalType === "GOLD"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-slate-200 text-slate-700"
+                        }`}
+                      >
+                        {ex.metalType}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setMobileExchangeEditIdx(idx)}
+                      className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px] font-bold text-slate-700"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`Remove "${ex.itemName || `Exchange #${idx + 1}`}"?`)) {
+                          setExchangeItems((prev) => prev.filter((_, i) => i !== idx));
+                        }
+                      }}
+                      className="p-1.5 rounded-xl text-rose-500 hover:bg-rose-50"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-500 block">Metal</label>
-                  <select
-                    value={exchangeItems[idx].metalType}
-                    onChange={(e) => {
-                      const metal = e.target.value as MetalType;
-                      const next = [...exchangeItems];
-                      next[idx] = {
-                        ...next[idx],
-                        metalType: metal,
-                        rate: metal === "GOLD" ? rates.goldRate : rates.silverRate,
-                        rateUnit: (metal === "GOLD" ? rates.goldRateUnit : rates.silverRateUnit) as ExchangeRateUnit,
-                      };
-                      setExchangeItems(next);
-                    }}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold"
-                  >
-                    <option value="GOLD">Gold</option>
-                    <option value="SILVER">Silver</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-500 block">Gross (g)</label>
-                  <input
-                    type="number"
-                    step="0.001"
-                    value={exchangeItems[idx].grossWeight}
-                    onChange={(e) => {
-                      const next = [...exchangeItems];
-                      next[idx] = { ...next[idx], grossWeight: Number(e.target.value) };
-                      setExchangeItems(next);
-                    }}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-500 block">Less (g)</label>
-                  <input
-                    type="number"
-                    step="0.001"
-                    value={exchangeItems[idx].lessWeight}
-                    onChange={(e) => {
-                      const next = [...exchangeItems];
-                      next[idx] = { ...next[idx], lessWeight: Number(e.target.value) };
-                      setExchangeItems(next);
-                    }}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-500 block">Tunch %</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={exchangeItems[idx].tunch}
-                    onChange={(e) => {
-                      const next = [...exchangeItems];
-                      next[idx] = { ...next[idx], tunch: Number(e.target.value) };
-                      setExchangeItems(next);
-                    }}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-500 block">Rate (₹)</label>
-                  <input
-                    type="number"
-                    value={exchangeItems[idx].rate}
-                    onChange={(e) => {
-                      const next = [...exchangeItems];
-                      next[idx] = { ...next[idx], rate: Number(e.target.value) };
-                      setExchangeItems(next);
-                    }}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                  />
-                </div>
-                <div className="text-right">
-                  <div className="text-[10px] font-bold text-slate-500">Fine: {ex.fineWeight.toFixed(3)}g</div>
-                  <div className="text-xs font-black text-emerald-700">-₹{ex.exchangeValue.toFixed(2)}</div>
-                </div>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setExchangeItems((prev) => prev.filter((_, i) => i !== idx))}
-                    className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+
+                <div className="grid grid-cols-2 gap-1.5 text-xs">
+                  <div className="flex justify-between px-2 py-1 rounded-lg bg-white">
+                    <span className="text-slate-500">Gross</span>
+                    <span className="font-semibold">{ex.grossWeight.toFixed(3)} g</span>
+                  </div>
+                  <div className="flex justify-between px-2 py-1 rounded-lg bg-white">
+                    <span className="text-slate-500">Less</span>
+                    <span className="font-semibold">{ex.lessWeight.toFixed(3)} g</span>
+                  </div>
+                  <div className="flex justify-between px-2 py-1 rounded-lg bg-white">
+                    <span className="text-slate-500">Net</span>
+                    <span className="font-bold">{ex.netWeight.toFixed(3)} g</span>
+                  </div>
+                  <div className="flex justify-between px-2 py-1 rounded-lg bg-white">
+                    <span className="text-slate-500">Tunch</span>
+                    <span className="font-bold">{ex.tunch}%</span>
+                  </div>
+                  <div className="flex justify-between px-2 py-1.5 rounded-lg bg-amber-100/70 border border-amber-200">
+                    <span className="text-amber-800 font-bold">Fine</span>
+                    <span className="font-black text-amber-900">{ex.fineWeight.toFixed(3)} g</span>
+                  </div>
+                  <div className="flex justify-between px-2 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200">
+                    <span className="text-emerald-800 font-bold">Credit</span>
+                    <span className="font-black text-emerald-700">₹{ex.exchangeValue.toFixed(2)}</span>
+                  </div>
                 </div>
               </div>
             ))}
@@ -883,8 +867,93 @@ export default function JewelleryEstimatePage() {
               <span className="text-slate-900">Net Payable After Exchange:</span>
               <span className="text-slate-900">₹{netPayableAmount.toFixed(2)}</span>
             </div>
+            {excessExchangeCredit > 0 && (
+              <div className="flex justify-between items-center text-xs font-black text-emerald-700">
+                <span>Excess Exchange Credit (Customer Advance):</span>
+                <span>₹{excessExchangeCredit.toFixed(2)}</span>
+              </div>
+            )}
           </div>
         )}
+      </div>
+
+      {/* Bottom Print & Download Actions */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 print:hidden">
+        <div className="text-xs font-black uppercase tracking-wider text-slate-600">
+          Print &amp; Download Options
+        </div>
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+          <select
+            value={paperSize}
+            onChange={(e) => setPaperSize(e.target.value as any)}
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold"
+          >
+            <option value="58mm">58mm Thermal</option>
+            <option value="80mm">80mm Thermal</option>
+            <option value="A5">A5 Estimate</option>
+            <option value="A4">A4 Page</option>
+          </select>
+          <button
+            type="button"
+            onClick={() => {
+              generateJewelleryA4Pdf({
+                shopName: profile?.businessName || "Jewellery Store",
+                shopAddress: profile?.businessAddress,
+                shopPhone: profile?.contactPersonPhone,
+                estimate: {
+                  billNumber: savedEstimate?.billNumber || "JWL/PREVIEW",
+                  createdAt: savedEstimate?.createdAt,
+                  customerName: customerName || "Walk-in Customer",
+                  customerPhone,
+                  ...rates,
+                  ...summary,
+                  oldGoldBalance,
+                  oldSilverBalance,
+                  oldCashBalance,
+                  jamaGoldWeight,
+                  jamaSilverWeight,
+                  cashJama,
+                  totalExchangeValue,
+                  netPayableAmount,
+                  notes,
+                  items: calculatedItems,
+                  exchangeItems: calculatedExchangeItems,
+                },
+              });
+              toast.success("A4 PDF downloaded");
+            }}
+            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
+          >
+            <Download size={14} /> Download PDF (A4)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPaperSize("A4");
+              setTimeout(() => window.print(), 100);
+            }}
+            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+          >
+            <Printer size={14} /> Print A4
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPaperSize("80mm");
+              setTimeout(() => window.print(), 100);
+            }}
+            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
+          >
+            <Printer size={14} /> Print 3 Inch
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
+          >
+            <Printer size={14} /> Print Estimate
+          </button>
+        </div>
       </div>
 
       {/* Live Print Preview */}
@@ -915,6 +984,571 @@ export default function JewelleryEstimatePage() {
           }}
         />
       </div>
+
+      {/* Edit Rates Modal */}
+      {showRatesModal && (
+        <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-slate-900">Set Gold &amp; Silver Rates</h3>
+              <button type="button" onClick={() => setShowRatesModal(false)} className="px-2 py-1 rounded-lg text-xs font-bold hover:bg-slate-100">
+                ✕
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-[10px] font-bold uppercase text-amber-800 block mb-1">Gold Rate (₹)</label>
+                <input
+                  type="number"
+                  value={rates.goldRate}
+                  onChange={(e) => setRates({ ...rates, goldRate: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-xl border border-amber-300 text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold uppercase text-amber-800 block mb-1">Gold Unit</label>
+                <select
+                  value={rates.goldRateUnit}
+                  onChange={(e) => setRates({ ...rates, goldRateUnit: e.target.value as any })}
+                  className="w-full px-3 py-2 rounded-xl border border-amber-300 text-xs font-bold"
+                >
+                  <option value="PER_10G">Per 10 Gram</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-bold uppercase text-slate-700 block mb-1">Silver Rate (₹)</label>
+                <input
+                  type="number"
+                  value={rates.silverRate}
+                  onChange={(e) => setRates({ ...rates, silverRate: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold uppercase text-slate-700 block mb-1">Silver Unit</label>
+                <select
+                  value={rates.silverRateUnit}
+                  onChange={(e) => setRates({ ...rates, silverRateUnit: e.target.value as any })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                >
+                  <option value="PER_KG">Per 1 KG</option>
+                  <option value="PER_10G">Per 10 Gram</option>
+                </select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowRatesModal(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await handleSaveRates();
+                  setShowRatesModal(false);
+                }}
+                className="px-5 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
+              >
+                Save Rates
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Full-Screen Item Editor (Portal) */}
+      {mobileEditIdx !== null && items[mobileEditIdx] && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-white flex flex-col h-[100dvh]">
+          <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-white shrink-0">
+            <div>
+              <h3 className="text-base font-black text-slate-900">Edit Item #{mobileEditIdx + 1}</h3>
+              <p className="text-[11px] text-slate-500">Enter weight, purity &amp; labour details</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileEditIdx(null)}
+              className="p-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-4 space-y-5">
+            <div className="space-y-3">
+              <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">Basic Details</div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Item Name</label>
+                <input
+                  type="text"
+                  value={items[mobileEditIdx].itemName}
+                  onChange={(e) => updateItem(mobileEditIdx, { itemName: e.target.value })}
+                  placeholder="Ring / Chain / Payal..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Metal Type</label>
+                <select
+                  value={items[mobileEditIdx].metalType}
+                  onChange={(e) => updateItem(mobileEditIdx, { metalType: e.target.value as MetalType })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold bg-white"
+                >
+                  <option value="GOLD">Gold</option>
+                  <option value="SILVER">Silver</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">Weight &amp; Purity</div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Gross Weight (g)</label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    value={items[mobileEditIdx].grossWeight}
+                    onChange={(e) => updateItem(mobileEditIdx, { grossWeight: Number(e.target.value) })}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Less Weight (g)</label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    defaultValue={items[mobileEditIdx].lessWeight}
+                    key={`mob-less-${mobileEditIdx}-${items[mobileEditIdx].lessWeight}`}
+                    onBlur={(e) => updateItem(mobileEditIdx, { lessWeight: parseLessExpression(e.target.value, rates.weightPrecision) })}
+                    placeholder="0 or 1.7*11"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Tunch (%)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={items[mobileEditIdx].tunch}
+                    onChange={(e) => updateItem(mobileEditIdx, { tunch: Number(e.target.value) })}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                  />
+                </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex flex-col justify-center">
+                  <span className="text-[10px] font-bold text-amber-800 uppercase">Fine Weight</span>
+                  <span className="text-base font-black text-amber-900">
+                    {(calculatedItems[mobileEditIdx]?.fineWeight || 0).toFixed(3)} g
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">Labour &amp; Charges</div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Labour Type</label>
+                  <select
+                    value={items[mobileEditIdx].labourType}
+                    onChange={(e) => updateItem(mobileEditIdx, { labourType: e.target.value as LabourType })}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold bg-white"
+                  >
+                    <option value="PER_GRAM">Per Gram (/g)</option>
+                    <option value="FIXED">Fixed (₹)</option>
+                    <option value="PERCENT">Percent (%)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Labour Rate</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={items[mobileEditIdx].labourRate}
+                    onChange={(e) => updateItem(mobileEditIdx, { labourRate: Number(e.target.value) })}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Lab. Charge (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={items[mobileEditIdx].labCharge || 0}
+                    onChange={(e) => updateItem(mobileEditIdx, { labCharge: Number(e.target.value) })}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Custom Amt (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={items[mobileEditIdx].customAmount || 0}
+                    onChange={(e) => updateItem(mobileEditIdx, { customAmount: Number(e.target.value) })}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="bg-slate-100 rounded-xl p-3 flex justify-between items-center">
+                <span className="text-xs font-bold text-slate-600">Calculated Labour Amount</span>
+                <span className="text-base font-black text-slate-900">
+                  ₹{(calculatedItems[mobileEditIdx]?.labourAmount || 0).toFixed(2)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="border-t border-slate-200 bg-white px-4 pt-3 pb-6 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileEditIdx(null)}
+              className="w-full py-3 rounded-xl bg-slate-900 text-white text-sm font-black"
+            >
+              Done &amp; Save Item
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Full-Screen Old Gold / Silver Exchange Editor (Portal) */}
+      {mobileExchangeEditIdx !== null && exchangeItems[mobileExchangeEditIdx] && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-white flex flex-col h-[100dvh]">
+          <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-white shrink-0">
+            <div>
+              <h3 className="text-base font-black text-slate-900">
+                Edit Exchange #{mobileExchangeEditIdx + 1}
+              </h3>
+              <p className="text-[11px] text-slate-500">Enter old gold / silver weight, tunch &amp; rate</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileExchangeEditIdx(null)}
+              className="p-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-4 space-y-5">
+            <div className="space-y-3">
+              <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">Basic Details</div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Description</label>
+                <input
+                  type="text"
+                  value={exchangeItems[mobileExchangeEditIdx].itemName}
+                  onChange={(e) => {
+                    const next = [...exchangeItems];
+                    next[mobileExchangeEditIdx] = { ...next[mobileExchangeEditIdx], itemName: e.target.value };
+                    setExchangeItems(next);
+                  }}
+                  placeholder="Old Gold Ornament"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Metal Type</label>
+                <select
+                  value={exchangeItems[mobileExchangeEditIdx].metalType}
+                  onChange={(e) => {
+                    const metal = e.target.value as MetalType;
+                    const next = [...exchangeItems];
+                    next[mobileExchangeEditIdx] = {
+                      ...next[mobileExchangeEditIdx],
+                      metalType: metal,
+                      rate: metal === "GOLD" ? rates.goldRate : rates.silverRate,
+                      rateUnit: (metal === "GOLD" ? rates.goldRateUnit : rates.silverRateUnit) as ExchangeRateUnit,
+                    };
+                    setExchangeItems(next);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold bg-white"
+                >
+                  <option value="GOLD">Gold</option>
+                  <option value="SILVER">Silver</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">Weight &amp; Purity</div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Gross Weight (g)</label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    value={exchangeItems[mobileExchangeEditIdx].grossWeight}
+                    onChange={(e) => {
+                      const next = [...exchangeItems];
+                      next[mobileExchangeEditIdx] = { ...next[mobileExchangeEditIdx], grossWeight: Number(e.target.value) };
+                      setExchangeItems(next);
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Less Weight (g)</label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    value={exchangeItems[mobileExchangeEditIdx].lessWeight}
+                    onChange={(e) => {
+                      const next = [...exchangeItems];
+                      next[mobileExchangeEditIdx] = { ...next[mobileExchangeEditIdx], lessWeight: Number(e.target.value) };
+                      setExchangeItems(next);
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Tunch (%)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={exchangeItems[mobileExchangeEditIdx].tunch}
+                    onChange={(e) => {
+                      const next = [...exchangeItems];
+                      next[mobileExchangeEditIdx] = { ...next[mobileExchangeEditIdx], tunch: Number(e.target.value) };
+                      setExchangeItems(next);
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                  />
+                </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex flex-col justify-center">
+                  <span className="text-[10px] font-bold text-amber-800 uppercase">Fine Weight</span>
+                  <span className="text-base font-black text-amber-900">
+                    {(calculatedExchangeItems[mobileExchangeEditIdx]?.fineWeight || 0).toFixed(3)} g
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">Exchange Rate</div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Rate (₹)</label>
+                  <input
+                    type="number"
+                    value={exchangeItems[mobileExchangeEditIdx].rate}
+                    onChange={(e) => {
+                      const next = [...exchangeItems];
+                      next[mobileExchangeEditIdx] = { ...next[mobileExchangeEditIdx], rate: Number(e.target.value) };
+                      setExchangeItems(next);
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Rate Unit</label>
+                  <select
+                    value={exchangeItems[mobileExchangeEditIdx].rateUnit}
+                    onChange={(e) => {
+                      const next = [...exchangeItems];
+                      next[mobileExchangeEditIdx] = { ...next[mobileExchangeEditIdx], rateUnit: e.target.value as ExchangeRateUnit };
+                      setExchangeItems(next);
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold bg-white"
+                  >
+                    <option value="PER_GRAM">Per Gram (/g)</option>
+                    <option value="PER_10G">Per 10 Gram (/10g)</option>
+                    <option value="PER_KG">Per 1 KG (/kg)</option>
+                  </select>
+                </div>
+              </div>
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex justify-between items-center">
+                <span className="text-xs font-bold text-emerald-800">Calculated Exchange Credit</span>
+                <span className="text-base font-black text-emerald-700">
+                  ₹{(calculatedExchangeItems[mobileExchangeEditIdx]?.exchangeValue || 0).toFixed(2)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="border-t border-slate-200 bg-white px-4 pt-3 pb-6 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileExchangeEditIdx(null)}
+              className="w-full py-3 rounded-xl bg-amber-600 text-white text-sm font-black hover:bg-amber-700"
+            >
+              Done &amp; Save Exchange
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Select / Add Customer Bottom Sheet (Rendered via Portal to document.body) */}
+      {showCustomerModal && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4"
+          onClick={() => setShowCustomerModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full md:max-w-2xl max-h-[90dvh] md:max-h-[85vh] rounded-t-3xl md:rounded-2xl flex flex-col shadow-2xl overflow-hidden"
+          >
+            {/* Sticky Header */}
+            <div className="px-5 pt-3 pb-3 border-b border-slate-200 bg-white shrink-0">
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-3 md:hidden" />
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Select Customer</h3>
+                  <p className="text-xs text-slate-500">Search an existing customer or add a new one.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCustomerModal(false)}
+                  className="p-2 rounded-xl bg-slate-100 text-slate-600 hover:text-slate-900 text-xs font-bold"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable Body: Section 1 (Search) + Section 2 (Add New) */}
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+              {/* SECTION 1: SEARCH EXISTING CUSTOMER */}
+              <div className="space-y-2.5">
+                <div className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+                  Search Existing Customer
+                </div>
+                <input
+                  type="text"
+                  value={partySearch}
+                  onChange={(e) => setPartySearch(e.target.value)}
+                  placeholder="Search by customer name or mobile number..."
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                />
+                <div className="space-y-2 max-h-56 overflow-y-auto">
+                  {parties
+                    .filter((p) => `${p.name} ${p.phone || ""}`.toLowerCase().includes(partySearch.toLowerCase()))
+                    .slice(0, 25)
+                    .map((p) => {
+                      const isSelected = partyId === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            handleSelectParty(p.id);
+                            setShowCustomerModal(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl border text-left transition ${
+                            isSelected
+                              ? "border-slate-900 bg-slate-50"
+                              : "border-slate-200 hover:bg-slate-50"
+                          }`}
+                        >
+                          <div>
+                            <div className="text-sm font-black text-slate-900">{p.name}</div>
+                            <div className="text-xs text-slate-500">{p.phone || "No mobile"}</div>
+                          </div>
+                          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            {isSelected ? "Selected" : "Saved Customer"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  {parties.filter((p) => `${p.name} ${p.phone || ""}`.toLowerCase().includes(partySearch.toLowerCase())).length === 0 && (
+                    <div className="py-4 text-center space-y-1">
+                      <div className="text-xs font-bold text-slate-700">No existing customer found.</div>
+                      <div className="text-[11px] text-slate-500">You can add this customer below.</div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <hr className="border-slate-200" />
+
+              {/* SECTION 2: ADD NEW CUSTOMER */}
+              <form
+                id="jewellery-add-customer-form"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const name = newCustName.trim();
+                  const phone = newCustPhone.trim();
+                  if (!name) return toast.error("Customer name is required");
+                  const dup = parties.find(
+                    (p) =>
+                      (phone && p.phone === phone) ||
+                      p.name.toLowerCase() === name.toLowerCase()
+                  );
+                  if (dup) {
+                    toast.error(`Customer already exists: ${dup.name}`);
+                    return;
+                  }
+                  setCreatingCust(true);
+                  try {
+                    const res = await fetch("/api/jewellery/parties", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ name, phone }),
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.party) {
+                      setParties((prev) => [data.party, ...prev]);
+                      handleSelectParty(data.party.id);
+                      setShowCustomerModal(false);
+                      setNewCustName("");
+                      setNewCustPhone("");
+                      toast.success(`Added ${data.party.name}`);
+                    } else {
+                      toast.error(data.error || "Failed to add customer");
+                    }
+                  } catch {
+                    toast.error("Network error");
+                  } finally {
+                    setCreatingCust(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                <div className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+                  Add New Customer
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Customer Name *</label>
+                  <input
+                    type="text"
+                    value={newCustName}
+                    onChange={(e) => setNewCustName(e.target.value)}
+                    placeholder="Enter customer name"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Mobile Number</label>
+                  <input
+                    type="text"
+                    value={newCustPhone}
+                    onChange={(e) => setNewCustPhone(e.target.value)}
+                    placeholder="Enter mobile number"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
+                  />
+                </div>
+              </form>
+            </div>
+
+            {/* Sticky Bottom Footer */}
+            <div className="border-t border-slate-200 bg-white px-5 pt-3 pb-6 md:pb-4 shrink-0">
+              <button
+                type="submit"
+                form="jewellery-add-customer-form"
+                disabled={creatingCust}
+                className="w-full py-3 rounded-xl bg-slate-900 text-white text-sm font-black hover:bg-slate-800 disabled:opacity-50"
+              >
+                {creatingCust ? "Saving..." : "Create & Select Customer"}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* Past Bills Modal */}
       {showPastBills && (

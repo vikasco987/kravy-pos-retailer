@@ -81,6 +81,40 @@ export function roundTo(value: number, decimals: number): number {
   return Math.round((value + Number.EPSILON) * factor) / factor;
 }
 
+/**
+ * Safely parses traditional jewellery Less weight expressions like "1.7*11+2*4" or "3.2x19 + 2.4x17"
+ * without using eval(). Returns total numeric less weight.
+ */
+export function parseLessExpression(expr: string | number, precision: number = 3): number {
+  if (typeof expr === "number") return roundTo(Math.max(0, expr), precision);
+  const cleaned = String(expr || "").trim();
+  if (!cleaned) return 0;
+  // Allow only digits, dots, +, *, x, X, and whitespace
+  if (!/^[0-9.+\-*xX\s]+$/.test(cleaned)) {
+    const fallback = Number(cleaned);
+    return Number.isFinite(fallback) ? roundTo(Math.max(0, fallback), precision) : 0;
+  }
+  const terms = cleaned.split("+");
+  let total = 0;
+  for (const term of terms) {
+    const trimmed = term.trim();
+    if (!trimmed) continue;
+    const factors = trimmed.split(/[*xX]/);
+    let product = 1;
+    let valid = true;
+    for (const f of factors) {
+      const n = Number(f.trim());
+      if (!Number.isFinite(n) || n < 0) {
+        valid = false;
+        break;
+      }
+      product *= n;
+    }
+    if (valid) total += product;
+  }
+  return roundTo(Math.max(0, total), precision);
+}
+
 export function getRatePerGram(rate: number, unit: RateUnit): number {
   if (!Number.isFinite(rate) || rate <= 0) return 0;
   return unit === "PER_KG" ? rate / 1000 : rate / 10;
@@ -191,8 +225,8 @@ export function calculateEstimateSummary(
     precision
   );
 
-  // Cash bill = Total Labour + Old Cash Balance (metal is tracked in g, or valued optionally)
-  const finalAmount = roundTo(totalMetalAmount + totalLabour, 2);
+  // Cash bill = Total Labour / Making + Lab / Custom Amounts (metal is tracked independently in grams)
+  const finalAmount = roundTo(totalLabour, 2);
   const bakiCash = roundTo(
     (Number(input.oldCashBalance) || 0) + totalLabour - (Number(input.cashJama) || 0),
     2

@@ -151,6 +151,7 @@ const navGroups = [
       { icon: <Gem size={18} />, label: "Jewellery Estimates", href: "/dashboard/jewellery/select" },
       { icon: <Package size={18} />, label: "Jewellery Items", href: "/dashboard/jewellery/items" },
       { icon: <Receipt size={18} />, label: "Jewellery Ledger", href: "/dashboard/jewellery/ledger" },
+      { icon: <Users size={18} />, label: "Jewellery Parties", href: "/dashboard/jewellery/parties" },
       { icon: <TrendingUp size={18} />, label: "Jewellery Reports", href: "/dashboard/jewellery/reports" },
     ]
   },
@@ -1039,6 +1040,13 @@ export default function Sidebar({ profile, isMobile = false, onClose }: { profil
 
             // 1. Business Category Isolation (Jewellery / Retail / Restaurant)
             if (!isRouteAllowedForCategory(item.href, businessCategory)) return false;
+            if (businessCategory === "jewellery" && item.href === "/dashboard/parties") return false;
+            if (
+              businessCategory === "jewellery" &&
+              ["Store Dashboard", "Staff Management", "Gallery Manager", "Advanced Controls", "Tax Management"].includes(item.label)
+            ) {
+              return false;
+            }
 
             // 2. Application-wide Feature Flags (Controlled by profile settings)
             if (item.label === "GST Reports" && !taxEnabled) return false;
@@ -1048,6 +1056,7 @@ export default function Sidebar({ profile, isMobile = false, onClose }: { profil
             if (item.label === "Jewellery Estimates" && !activeProfile?.jewelleryManagement) return false;
             if (item.label === "Jewellery Items" && !activeProfile?.jewelleryManagement) return false;
             if (item.label === "Jewellery Ledger" && !activeProfile?.jewelleryManagement) return false;
+            if (item.label === "Jewellery Parties" && !activeProfile?.jewelleryManagement) return false;
             if (item.label === "Jewellery Reports" && !activeProfile?.jewelleryManagement) return false;
             if (item.label === "Hotel Room Stay" && !hotelManagementEnabled) return false;
 
@@ -1063,12 +1072,14 @@ export default function Sidebar({ profile, isMobile = false, onClose }: { profil
             const isRoomPath = baseHref === "/dashboard/rooms";
             const isFuelPath = baseHref === "/dashboard/fuel";
             const isKdsPath = baseHref === "/dashboard/kds";
+            const isJewelleryPath = baseHref.startsWith("/dashboard/jewellery");
             
             if (
               allowedPaths.includes("*") || 
               allowedPaths.includes(item.href) || 
               allowedPaths.includes(baseHref) || 
               (hasLegacyWorkflow && isNewPath) ||
+              (isJewelleryPath && businessCategory === "jewellery" && (userRole === "SELLER" || userRole === "OWNER")) ||
               (isExpensePath && (userRole === "ADMIN" || userRole === "SELLER")) ||
               (isFuelPath && (userRole === "ADMIN" || userRole === "SELLER" || userRole === "USER")) ||
               (isKdsPath && (userRole === "ADMIN" || userRole === "SELLER" || userRole === "OWNER")) ||

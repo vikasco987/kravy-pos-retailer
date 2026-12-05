@@ -86,7 +86,8 @@ model Item {
   clerkId String
   userId  String @db.ObjectId
 
-  isActive Boolean @default(true)
+  isActive           Boolean @default(true)
+  isMeasurementBased Boolean @default(false)
 
   // Inventory Details
   openingStock Float? @default(0)

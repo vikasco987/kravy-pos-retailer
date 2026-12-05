@@ -1,0 +1,468 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import {
+  X,
+  Eye,
+  Download,
+  Printer,
+  Edit3,
+  History,
+  Clock,
+  Ban,
+  Check,
+  ExternalLink,
+} from "lucide-react";
+import JewelleryPrintTemplate from "./JewelleryPrintTemplate";
+import { generateJewelleryA4Pdf } from "@/lib/jewellery/pdf-generator";
+
+type DrawerTab = "OVERVIEW" | "ITEMS" | "EXCHANGE" | "EDIT_HISTORY" | "TIMELINE";
+
+interface Props {
+  estimate: any;
+  shopName: string;
+  shopAddress?: string | null;
+  shopPhone?: string | null;
+  onClose: () => void;
+  onUpdated: () => void;
+}
+
+export default function JewelleryInvoiceDetailsDrawer({
+  estimate,
+  shopName,
+  shopAddress,
+  shopPhone,
+  onClose,
+  onUpdated,
+}: Props) {
+  const [tab, setTab] = useState<DrawerTab>("OVERVIEW");
+  const [showPreview, setShowPreview] = useState(false);
+  const [previewPaper, setPreviewPaper] = useState<"A4" | "80mm">("A4");
+  const [isEditing, setIsEditing] = useState(false);
+  const [editNotes, setEditNotes] = useState(estimate.notes || "");
+  const [editPaid, setEditPaid] = useState(String(estimate.paidAmount || 0));
+  const [editReason, setEditReason] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const totalExchange = Number(estimate.totalExchangeValue || 0);
+  const netPayable = Number(
+    estimate.netPayableAmount ?? Math.max(0, (estimate.finalAmount || 0) - totalExchange)
+  );
+  const paid = Number(estimate.paidAmount || 0);
+  const remainingDue = Math.max(0, netPayable - paid);
+
+  const handleDownloadPdf = () => {
+    generateJewelleryA4Pdf({
+      shopName,
+      shopAddress,
+      shopPhone,
+      estimate: {
+        ...estimate,
+        totalExchangeValue: totalExchange,
+        netPayableAmount: netPayable,
+      },
+    });
+    toast.success(`Downloaded ${estimate.billNumber}.pdf`);
+  };
+
+  const handlePrint = (paper: "A4" | "80mm") => {
+    setPreviewPaper(paper);
+    setShowPreview(true);
+    setTimeout(() => window.print(), 150);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editReason.trim()) {
+      toast.error("Please enter a reason for this edit");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/jewellery/estimates/${estimate.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          notes: `${editNotes}${editReason ? ` [Edited: ${editReason}]` : ""}`.trim(),
+          paidAmount: Number(editPaid) || 0,
+        }),
+      });
+      if (res.ok) {
+        toast.success("Invoice updated");
+        setIsEditing(false);
+        onUpdated();
+      } else {
+        const err = await res.json();
+        toast.error(err.error || "Failed to update invoice");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCancelInvoice = async () => {
+    const reason = window.prompt("Enter cancellation reason:");
+    if (!reason) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/jewellery/estimates/${estimate.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: "CANCELLED",
+          notes: `${estimate.notes ? `${estimate.notes} | ` : ""}CANCELLED: ${reason}`,
+        }),
+      });
+      if (res.ok) {
+        toast.success("Invoice cancelled");
+        onUpdated();
+      } else {
+        const err = await res.json();
+        toast.error(err.error || "Failed to cancel invoice");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex justify-end">
+      <div className="bg-white w-full max-w-4xl h-full flex flex-col shadow-2xl overflow-hidden">
+        {/* Header */}
+        <div className="p-4 md:p-5 border-b border-slate-200 flex items-start justify-between gap-3 bg-slate-50 print:hidden">
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-lg font-black text-slate-900">{estimate.billNumber}</h2>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-slate-900 text-white">
+                {estimate.paymentStatus || estimate.status}
+              </span>
+              {estimate.status === "CANCELLED" && (
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700">
+                  CANCELLED
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {estimate.customerName} {estimate.customerPhone ? `· ${estimate.customerPhone}` : ""} ·{" "}
+              {new Date(estimate.createdAt).toLocaleString("en-IN")}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-slate-900"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Action Bar */}
+        <div className="px-4 md:px-5 py-3 border-b border-slate-200 flex flex-wrap items-center gap-2 bg-white print:hidden">
+          <button
+            type="button"
+            onClick={() => setShowPreview((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border ${
+              showPreview ? "bg-slate-900 text-white border-slate-900" : "border-slate-200 text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5" /> {showPreview ? "Hide Preview" : "Preview Invoice"}
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
+          >
+            <Download className="w-3.5 h-3.5" /> Download PDF (A4)
+          </button>
+          <button
+            type="button"
+            onClick={() => handlePrint("A4")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+          >
+            <Printer className="w-3.5 h-3.5" /> Print A4
+          </button>
+          <button
+            type="button"
+            onClick={() => handlePrint("80mm")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
+          >
+            <Printer className="w-3.5 h-3.5" /> Print 3 Inch
+          </button>
+          {estimate.status !== "CANCELLED" && (
+            <>
+              <button
+                type="button"
+                onClick={() => setIsEditing((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <Edit3 className="w-3.5 h-3.5" /> Edit Invoice
+              </button>
+              <button
+                type="button"
+                onClick={handleCancelInvoice}
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 text-xs font-bold text-rose-600 hover:bg-rose-50"
+              >
+                <Ban className="w-3.5 h-3.5" /> Cancel
+              </button>
+            </>
+          )}
+          <Link
+            href="/dashboard/jewellery/ledger"
+            className="ml-auto inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:underline"
+          >
+            Customer 360° <ExternalLink className="w-3 h-3" />
+          </Link>
+        </div>
+
+        {/* Tabs */}
+        {!showPreview && (
+          <div className="px-4 md:px-5 pt-3 border-b border-slate-200 flex items-center gap-2 overflow-x-auto print:hidden">
+            {(
+              [
+                { id: "OVERVIEW", label: "Overview" },
+                { id: "ITEMS", label: `Items (${estimate.items?.length || 0})` },
+                { id: "EXCHANGE", label: `Exchange (${estimate.exchangeItems?.length || 0})` },
+                { id: "EDIT_HISTORY", label: "Edit History" },
+                { id: "TIMELINE", label: "Timeline" },
+              ] as { id: DrawerTab; label: string }[]
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap transition ${
+                  tab === t.id
+                    ? "border-slate-900 text-slate-900"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-4 md:p-5 space-y-5">
+          {isEditing && (
+            <form
+              onSubmit={handleSaveEdit}
+              className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3 print:hidden"
+            >
+              <div className="text-xs font-black uppercase text-amber-800">Edit Invoice &amp; Payment</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Paid Amount (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={editPaid}
+                    onChange={(e) => setEditPaid(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Reason for Edit *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editReason}
+                    onChange={(e) => setEditReason(e.target.value)}
+                    placeholder="e.g., Received partial cash payment"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Notes</label>
+                <input
+                  type="text"
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(false)}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-1 px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold"
+                >
+                  <Check className="w-3.5 h-3.5" /> {saving ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {showPreview ? (
+            <div className="flex justify-center">
+              <JewelleryPrintTemplate
+                shopName={shopName}
+                shopAddress={shopAddress || undefined}
+                shopPhone={shopPhone || undefined}
+                paperSize={previewPaper}
+                estimate={{
+                  ...estimate,
+                  totalExchangeValue: totalExchange,
+                  netPayableAmount: netPayable,
+                }}
+              />
+            </div>
+          ) : tab === "OVERVIEW" ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-[10px] font-bold uppercase text-slate-500">Invoice Total</div>
+                  <div className="text-base font-black text-slate-900">₹{Number(estimate.finalAmount || 0).toFixed(2)}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <div className="text-[10px] font-bold uppercase text-emerald-700">Exchange Credit</div>
+                  <div className="text-base font-black text-emerald-700">-₹{totalExchange.toFixed(2)}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-[10px] font-bold uppercase text-slate-500">Amount Paid</div>
+                  <div className="text-base font-black text-slate-900">₹{paid.toFixed(2)}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
+                  <div className="text-[10px] font-bold uppercase text-rose-700">Remaining Due</div>
+                  <div className="text-base font-black text-rose-700">₹{remainingDue.toFixed(2)}</div>
+                </div>
+              </div>
+
+              <div className="border border-slate-200 rounded-2xl p-4 space-y-2 text-xs">
+                <div className="font-black uppercase text-slate-700">Metal &amp; Baki Summary</div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Gold Fine Sold / Baki</span>
+                  <span className="font-bold">{Number(estimate.totalGoldFine || 0).toFixed(3)} g / {Number(estimate.bakiGold || 0).toFixed(3)} g</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Silver Fine Sold / Baki</span>
+                  <span className="font-bold">{Number(estimate.totalSilverFine || 0).toFixed(3)} g / {Number(estimate.bakiSilver || 0).toFixed(3)} g</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Snapshot Rates</span>
+                  <span className="font-bold">Gold: ₹{estimate.goldRate} ({estimate.goldRateUnit}) · Silver: ₹{estimate.silverRate} ({estimate.silverRateUnit})</span>
+                </div>
+                {estimate.notes && (
+                  <div className="pt-2 border-t border-slate-100">
+                    <span className="text-slate-500 block">Notes:</span>
+                    <span className="text-slate-800">{estimate.notes}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : tab === "ITEMS" ? (
+            <table className="w-full text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500 text-left">
+                  <th className="py-2">Item</th>
+                  <th className="py-2 text-right">Gross</th>
+                  <th className="py-2 text-right">Less</th>
+                  <th className="py-2 text-right">Net</th>
+                  <th className="py-2 text-right">Tunch</th>
+                  <th className="py-2 text-right">Fine</th>
+                  <th className="py-2 text-right">Labour</th>
+                  <th className="py-2 text-right">Amt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(estimate.items || []).map((it: any, i: number) => (
+                  <tr key={i} className="border-b border-slate-100">
+                    <td className="py-2 font-bold">{it.itemName} ({it.metalType})</td>
+                    <td className="py-2 text-right">{Number(it.grossWeight).toFixed(3)}</td>
+                    <td className="py-2 text-right">{Number(it.lessWeight).toFixed(3)}</td>
+                    <td className="py-2 text-right">{Number(it.netWeight).toFixed(3)}</td>
+                    <td className="py-2 text-right">{it.tunch}%</td>
+                    <td className="py-2 text-right font-bold">{Number(it.fineWeight).toFixed(3)}</td>
+                    <td className="py-2 text-right">₹{Number(it.labourAmount).toFixed(2)}</td>
+                    <td className="py-2 text-right font-bold">₹{Number(it.itemAmount).toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : tab === "EXCHANGE" ? (
+            (estimate.exchangeItems || []).length === 0 ? (
+              <div className="py-8 text-center text-xs text-slate-500">No old gold/silver exchange items on this invoice.</div>
+            ) : (
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500 text-left">
+                    <th className="py-2">Item</th>
+                    <th className="py-2">Metal</th>
+                    <th className="py-2 text-right">Net(g)</th>
+                    <th className="py-2 text-right">Tunch</th>
+                    <th className="py-2 text-right">Fine(g)</th>
+                    <th className="py-2 text-right">Rate</th>
+                    <th className="py-2 text-right">Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {estimate.exchangeItems.map((ex: any, i: number) => (
+                    <tr key={i} className="border-b border-slate-100">
+                      <td className="py-2 font-bold">{ex.itemName}</td>
+                      <td className="py-2">{ex.metalType}</td>
+                      <td className="py-2 text-right">{Number(ex.netWeight).toFixed(3)}</td>
+                      <td className="py-2 text-right">{ex.tunch}%</td>
+                      <td className="py-2 text-right font-bold">{Number(ex.fineWeight).toFixed(3)}</td>
+                      <td className="py-2 text-right">₹{ex.rate} ({ex.rateUnit})</td>
+                      <td className="py-2 text-right font-bold text-emerald-700">-₹{Number(ex.exchangeValue).toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )
+          ) : tab === "EDIT_HISTORY" ? (
+            <div className="space-y-3 text-xs">
+              <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-start gap-2.5">
+                <History className="w-4 h-4 text-slate-500 mt-0.5" />
+                <div>
+                  <div className="font-bold text-slate-900">Version 1 — Original Snapshot</div>
+                  <div className="text-slate-500">
+                    Created: {new Date(estimate.createdAt).toLocaleString("en-IN")} · Last Updated:{" "}
+                    {new Date(estimate.updatedAt).toLocaleString("en-IN")}
+                  </div>
+                  {estimate.notes && <div className="text-slate-700 mt-1">Audit Notes: {estimate.notes}</div>}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3 text-xs">
+              <div className="p-3 rounded-xl border border-slate-200 flex items-start gap-2.5">
+                <Clock className="w-4 h-4 text-slate-500 mt-0.5" />
+                <div>
+                  <div className="font-bold text-slate-900">Invoice Created ({estimate.billNumber})</div>
+                  <div className="text-slate-500">{new Date(estimate.createdAt).toLocaleString("en-IN")}</div>
+                </div>
+              </div>
+              {(estimate.exchangeItems || []).length > 0 && (
+                <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 flex items-start gap-2.5">
+                  <Clock className="w-4 h-4 text-emerald-600 mt-0.5" />
+                  <div>
+                    <div className="font-bold text-emerald-900">
+                      Exchange Metal Received ({estimate.exchangeItems.length} item(s))
+                    </div>
+                    <div className="text-emerald-700">Credit Applied: -₹{totalExchange.toFixed(2)}</div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

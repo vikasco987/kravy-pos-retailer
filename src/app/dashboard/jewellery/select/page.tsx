@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Gem, Check, ArrowRight, ShoppingBag, X } from "lucide-react";
+import { Search, Gem, Check, ArrowRight, ShoppingBag, X, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 export default function JewellerySelectPage() {
@@ -12,6 +12,13 @@ export default function JewellerySelectPage() {
   const [search, setSearch] = useState("");
   const [metalFilter, setMetalFilter] = useState<"ALL" | "GOLD" | "SILVER">("ALL");
   const [activeCategory, setActiveCategory] = useState("All");
+  const [selectedParty, setSelectedParty] = useState<any | null>(null);
+  const [showCustomerModal, setShowCustomerModal] = useState(false);
+  const [parties, setParties] = useState<any[]>([]);
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [newCustName, setNewCustName] = useState("");
+  const [newCustPhone, setNewCustPhone] = useState("");
+  const [creatingCust, setCreatingCust] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -116,9 +123,30 @@ export default function JewellerySelectPage() {
       </div>
 
       {/* Main Split: Categories Sidebar + Item Cards Grid */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      <div className="flex flex-1 flex-col md:flex-row min-h-0 overflow-hidden">
+        {/* Mobile Horizontal Category Bar */}
+        <div className="flex md:hidden items-center gap-1.5 overflow-x-auto px-4 py-2.5 bg-white border-b border-slate-200 shrink-0">
+          {dynamicCategories.map((cat) => {
+            const isActive = activeCategory === cat.name;
+            return (
+              <button
+                key={`mob-${cat.name}`}
+                type="button"
+                onClick={() => setActiveCategory(cat.name)}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
+                  isActive
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {cat.name} ({cat.count})
+              </button>
+            );
+          })}
+        </div>
+
         {/* Left Category Rail (Dynamic from actual active items) */}
-        <aside className="w-40 md:w-52 bg-white border-r border-slate-200 overflow-y-auto p-2 space-y-1 shrink-0">
+        <aside className="hidden md:block w-52 bg-white border-r border-slate-200 overflow-y-auto p-2 space-y-1 shrink-0">
           {dynamicCategories.map((cat) => {
             const isActive = activeCategory === cat.name;
             return (
@@ -144,7 +172,7 @@ export default function JewellerySelectPage() {
         </aside>
 
         {/* Right Items Grid */}
-        <main className="flex-1 overflow-y-auto p-4 pb-28">
+        <main className="flex-1 overflow-y-auto p-4 pb-40 md:pb-28">
           {loading ? (
             <div className="text-center py-20 text-slate-400 text-sm">Loading Jewellery catalog...</div>
           ) : filteredItems.length === 0 ? (
@@ -229,14 +257,14 @@ export default function JewellerySelectPage() {
       </div>
 
       {/* Floating Bottom Cart Summary & Next Button */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-4 py-3 shadow-2xl z-30 flex items-center justify-between gap-4">
+      <div className="fixed bottom-16 md:bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-4 py-3 shadow-2xl z-30 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
             <ShoppingBag size={18} />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-black text-slate-900">
-              {selectedItems.length} {selectedItems.length === 1 ? "Item" : "Items"} Selected
+            <div className="text-xs font-black text-slate-900 whitespace-nowrap">
+              {selectedItems.length} {selectedItems.length === 1 ? "Item" : "Items"}
             </div>
             <div className="text-[11px] text-slate-500 truncate max-w-md">
               {selectedItems.map((i) => i.itemName).join(", ") || "Tap items above to select"}
@@ -253,15 +281,146 @@ export default function JewellerySelectPage() {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleNext}
-          className="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black flex items-center gap-2 shadow-lg shrink-0"
-        >
-          <span>Next</span>
-          <ArrowRight size={15} />
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setShowCustomerModal(true);
+              if (parties.length === 0) {
+                fetch("/api/parties")
+                  .then((r) => (r.ok ? r.json() : []))
+                  .then((d) => setParties(Array.isArray(d) ? d : d?.parties || []))
+                  .catch(() => {});
+              }
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 text-xs font-bold hover:bg-slate-100"
+          >
+            <UserPlus size={14} />
+            <span className="max-w-[85px] truncate">
+              {selectedParty ? selectedParty.name : "Add Customer"}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (selectedParty) {
+                sessionStorage.setItem("kravy_jewellery_selected_party", JSON.stringify(selectedParty));
+              }
+              handleNext();
+            }}
+            className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black flex items-center gap-2 shadow-lg shrink-0"
+          >
+            <span>Next</span>
+            <ArrowRight size={15} />
+          </button>
+        </div>
       </div>
+
+      {/* Customer Selection Modal */}
+      {showCustomerModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col p-4 space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-slate-900">Select Customer</h3>
+              <button type="button" onClick={() => setShowCustomerModal(false)} className="p-1 rounded-lg hover:bg-slate-100">
+                <X size={16} />
+              </button>
+            </div>
+            <input
+              type="text"
+              value={customerSearch}
+              onChange={(e) => setCustomerSearch(e.target.value)}
+              placeholder="Search by name or phone..."
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+            />
+            <div className="flex-1 overflow-y-auto space-y-1.5 min-h-[120px]">
+              {parties
+                .filter((p) => `${p.name} ${p.phone || ""}`.toLowerCase().includes(customerSearch.toLowerCase()))
+                .slice(0, 30)
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedParty(p);
+                      setShowCustomerModal(false);
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-slate-100 hover:bg-slate-50 text-left"
+                  >
+                    <div>
+                      <div className="text-xs font-bold text-slate-900">{p.name}</div>
+                      <div className="text-[11px] text-slate-500">{p.phone || "No phone"}</div>
+                    </div>
+                    <span className="text-[11px] font-bold text-indigo-600">Select</span>
+                  </button>
+                ))}
+              {parties.filter((p) => `${p.name} ${p.phone || ""}`.toLowerCase().includes(customerSearch.toLowerCase())).length === 0 && (
+                <div className="py-4 text-center text-xs text-slate-500">
+                  No matching customer found. Add new below.
+                </div>
+              )}
+            </div>
+
+            {/* Quick Create New Customer */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const name = (newCustName || customerSearch).trim();
+                if (!name) return toast.error("Enter customer name");
+                setCreatingCust(true);
+                try {
+                  const res = await fetch("/api/jewellery/parties", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name, phone: newCustPhone.trim() }),
+                  });
+                  const data = await res.json();
+                  if (res.ok && data.party) {
+                    setParties((prev) => [data.party, ...prev]);
+                    setSelectedParty(data.party);
+                    setShowCustomerModal(false);
+                    setNewCustName("");
+                    setNewCustPhone("");
+                    toast.success(`Added & selected ${data.party.name}`);
+                  } else {
+                    toast.error(data.error || "Failed to add customer");
+                  }
+                } catch {
+                  toast.error("Network error");
+                } finally {
+                  setCreatingCust(false);
+                }
+              }}
+              className="border-t border-slate-200 pt-3 space-y-2"
+            >
+              <div className="text-[11px] font-black uppercase text-slate-600">+ Add New Customer</div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={newCustName || customerSearch}
+                  onChange={(e) => setNewCustName(e.target.value)}
+                  placeholder="Customer Name *"
+                  className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                />
+                <input
+                  type="text"
+                  value={newCustPhone}
+                  onChange={(e) => setNewCustPhone(e.target.value)}
+                  placeholder="Mobile Number"
+                  className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={creatingCust}
+                className="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 disabled:opacity-50"
+              >
+                {creatingCust ? "Saving..." : "Save & Select Customer"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

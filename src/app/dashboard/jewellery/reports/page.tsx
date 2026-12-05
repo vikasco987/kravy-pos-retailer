@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import JewelleryInvoiceDetailsDrawer from "@/components/jewellery/JewelleryInvoiceDetailsDrawer";
+import { useProfileCache } from "@/hooks/useProfileCache";
 import {
   Download,
   Printer,
@@ -19,7 +21,9 @@ import {
 type ReportTab = "SALES" | "EXCHANGE" | "CUSTOMERS" | "LABOUR" | "HISTORY";
 
 export default function JewelleryReportsPage() {
+  const { profile } = useProfileCache();
   const [activeTab, setActiveTab] = useState<ReportTab>("SALES");
+  const [selectedEstimate, setSelectedEstimate] = useState<any | null>(null);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
@@ -338,7 +342,8 @@ export default function JewelleryReportsPage() {
                 <th className="py-2 pr-3 text-right">Labour</th>
                 <th className="py-2 pr-3 text-right">Exchange (-)</th>
                 <th className="py-2 pr-3 text-right">Final Amt</th>
-                <th className="py-2 text-right">Status</th>
+                <th className="py-2 pr-3 text-right">Status</th>
+                <th className="py-2 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -352,7 +357,16 @@ export default function JewelleryReportsPage() {
                   <td className="py-2 pr-3 text-right">₹{(r.totalLabour || 0).toFixed(2)}</td>
                   <td className="py-2 pr-3 text-right text-emerald-700 font-bold">-₹{(r.totalExchangeValue || 0).toFixed(2)}</td>
                   <td className="py-2 pr-3 text-right font-black">₹{(r.finalAmount || 0).toFixed(2)}</td>
-                  <td className="py-2 text-right font-bold">{r.paymentStatus || r.status}</td>
+                  <td className="py-2 pr-3 text-right font-bold">{r.paymentStatus || r.status}</td>
+                  <td className="py-2 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedEstimate(r)}
+                      className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-800"
+                    >
+                      View Details
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -473,6 +487,20 @@ export default function JewelleryReportsPage() {
           </table>
         )}
       </div>
+
+      {selectedEstimate && (
+        <JewelleryInvoiceDetailsDrawer
+          estimate={selectedEstimate}
+          shopName={profile?.businessName || "Jewellery Store"}
+          shopAddress={profile?.businessAddress}
+          shopPhone={profile?.contactPersonPhone}
+          onClose={() => setSelectedEstimate(null)}
+          onUpdated={() => {
+            setSelectedEstimate(null);
+            fetchReports();
+          }}
+        />
+      )}
     </div>
   );
 }

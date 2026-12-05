@@ -6,7 +6,8 @@ import {
     ShoppingCart, 
     Receipt, 
     ReceiptText,
-    Utensils, 
+    Utensils,
+    BarChart3, 
     Armchair,
     Fuel, 
     MoreHorizontal, 
@@ -116,10 +117,10 @@ export default function MobileBottomNav({ profile }: any) {
 
     const rawNavItems = businessCategory === "jewellery"
         ? [
-            { label: "Dashboard", href: "/dashboard", IconComponent: LayoutDashboard, imageSrc: "/images/bottom-nav/dashboard.png" },
             { label: "Estimates", href: "/dashboard/jewellery", IconComponent: ReceiptText, imageSrc: "/images/bottom-nav/history.png" },
             { label: "Items", href: "/dashboard/jewellery/items", IconComponent: ShoppingCart, imageSrc: "/images/bottom-nav/pos.png" },
-            { label: "Ledger", href: "/dashboard/jewellery/ledger", IconComponent: Utensils, tabletOnly: true }
+            { label: "Ledger", href: "/dashboard/jewellery/ledger", IconComponent: LayoutDashboard, imageSrc: "/images/bottom-nav/dashboard.png" },
+            { label: "Reports", href: "/dashboard/jewellery/reports", IconComponent: BarChart3 }
         ]
         : [
             { label: "Dashboard", href: "/dashboard", IconComponent: LayoutDashboard, imageSrc: "/images/bottom-nav/dashboard.png" },
@@ -132,12 +133,25 @@ export default function MobileBottomNav({ profile }: any) {
         if (!isRouteAllowedForCategory(item.href, businessCategory)) {
             return false;
         }
+        if (
+            businessCategory === "jewellery" &&
+            (item.href === "/dashboard/staff" || item.href === "/dashboard/parties")
+        ) {
+            return false;
+        }
         if (Array.isArray(hiddenSidebarItems)) {
             if (hiddenSidebarItems.includes(item.href) || hiddenSidebarItems.includes(item.label)) {
                 return false;
             }
         }
         if (userRole === "ADMIN") return true;
+        if (
+            businessCategory === "jewellery" &&
+            (userRole === "SELLER" || userRole === "OWNER") &&
+            item.href.startsWith("/dashboard/jewellery")
+        ) {
+            return true;
+        }
 
         if (userRole === "STAFF") {
             if (allowedPaths.includes("*")) return true;
@@ -175,8 +189,38 @@ export default function MobileBottomNav({ profile }: any) {
     // On tablet (sm to lg), show all 5 primary tabs (including Menu) + More (total 6 tabs).
     const mobileNavItems = visibleNavItems.filter((item) => !item.tabletOnly);
 
-    // Top 3 Featured Cards (Filtered by staff permissions)
-    const featuredCards = [
+    // Top 3 Featured Cards (Filtered by staff permissions & business category)
+    const featuredCards = businessCategory === "jewellery"
+        ? [
+            {
+                label: "Jewellery\nEstimates",
+                href: "/dashboard/jewellery",
+                imageSrc: "/images/quick-actions/add_item.png",
+                icon: <ReceiptText size={20} className="sm:w-6 sm:h-6" strokeWidth={2.5} />,
+                bg: "bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white shadow-xs",
+                iconClass: "w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center mb-0.5",
+                textClass: "text-[10px] sm:text-xs font-bold leading-tight drop-shadow-xs"
+            },
+            {
+                label: "Jewellery\nItems",
+                href: "/dashboard/jewellery/items",
+                imageSrc: "/images/quick-actions/inventory.png",
+                icon: <Package size={18} className="sm:w-[22px] sm:h-[22px] text-[#D97706]" />,
+                bg: "bg-[#FEF3C7] dark:bg-amber-950/40 text-[#D97706] dark:text-amber-300 shadow-2xs",
+                iconClass: "w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center mb-0.5",
+                textClass: "text-[10px] sm:text-xs font-bold leading-tight mt-0.5"
+            },
+            {
+                label: "Settings",
+                href: "/dashboard/settings",
+                imageSrc: "/images/quick-actions/settings.png",
+                icon: <Settings size={18} className="sm:w-[22px] sm:h-[22px] fill-[#B8561B] dark:fill-orange-300 stroke-[#B8561B] dark:stroke-orange-300" />,
+                bg: "bg-[#FFE7D9] dark:bg-orange-950/40 text-[#B8561B] dark:text-orange-300 shadow-2xs",
+                iconClass: "w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center mb-0.5",
+                textClass: "text-[10px] sm:text-xs font-bold leading-tight mt-0.5"
+            }
+        ]
+        : [
         {
             label: "Add Single\nItem",
             href: "/dashboard/menu/upload",
