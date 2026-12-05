@@ -51,6 +51,7 @@ export default function JewelleryItemsPage() {
 
   // Category Manager Modal
   const [catModalOpen, setCatModalOpen] = useState(false);
+  const [detailItem, setDetailItem] = useState<any | null>(null);
   const [newCatName, setNewCatName] = useState("");
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [editingCatName, setEditingCatName] = useState("");
@@ -339,7 +340,7 @@ export default function JewelleryItemsPage() {
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="w-full px-3 py-4 md:p-6 pb-24 md:pb-6 md:max-w-7xl md:mx-auto space-y-4 md:space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -449,7 +450,69 @@ export default function JewelleryItemsPage() {
 
       {/* Items Table */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile Card List (< 768px) */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {filtered.map((it) => (
+            <button
+              key={`mob-${it.id}`}
+              type="button"
+              onClick={() => setDetailItem(it)}
+              className="w-full p-4 flex items-start gap-3 text-left hover:bg-slate-50 active:bg-slate-100 transition"
+            >
+              <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden">
+                {it.imageUrl ? (
+                  <img src={it.imageUrl} alt={it.itemName} className="w-full h-full object-cover" />
+                ) : (
+                  <Gem size={20} className="text-slate-400" />
+                )}
+              </div>
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="text-[15px] font-black text-slate-900 break-words leading-snug">
+                    {it.itemName}
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                      it.isActive ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"
+                    }`}
+                  >
+                    {it.isActive ? "Active" : "Inactive"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+                  <span
+                    className={`px-2 py-0.5 rounded-full font-black ${
+                      it.metalType === "GOLD" ? "bg-amber-100 text-amber-800" : "bg-slate-200 text-slate-700"
+                    }`}
+                  >
+                    {it.metalType}
+                  </span>
+                  <span className="text-slate-500 font-semibold">{it.category || "Uncategorized"}</span>
+                  {it.sku && <span className="text-slate-400 font-mono">· {it.sku}</span>}
+                </div>
+                <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+                  <div className="bg-amber-50/80 border border-amber-200/70 rounded-lg px-2 py-1 flex justify-between">
+                    <span className="text-amber-800">Tunch</span>
+                    <span className="font-black text-amber-900">{Number(it.defaultTunch || 0).toFixed(2)}%</span>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200/70 rounded-lg px-2 py-1 flex justify-between">
+                    <span className="text-slate-500">Labour</span>
+                    <span className="font-black text-slate-900">
+                      {it.defaultLabourType === "PERCENT"
+                        ? `${it.defaultLabourRate}%`
+                        : it.defaultLabourType === "PER_GRAM"
+                          ? `₹${it.defaultLabourRate}/g`
+                          : `₹${it.defaultLabourRate}`}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+
+        {/* Desktop Table View (>= 768px) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 uppercase text-[10px] tracking-wider">
@@ -578,6 +641,111 @@ export default function JewelleryItemsPage() {
       </div>
 
       {/* Add / Edit Item Modal (680px SaaS 3-Section Layout) */}
+      {/* Full-Screen Mobile Item Details View (Portal) */}
+      {detailItem && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-white flex flex-col h-[100dvh]">
+          <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-white shrink-0">
+            <div>
+              <h3 className="text-base font-black text-slate-900">Item Details</h3>
+              <p className="text-[11px] text-slate-500">{detailItem.category || "Jewellery Item"}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDetailItem(null)}
+              className="p-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-4 space-y-5">
+            <div className="flex items-center gap-4">
+              <div className="w-20 h-20 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden">
+                {detailItem.imageUrl ? (
+                  <img src={detailItem.imageUrl} alt={detailItem.itemName} className="w-full h-full object-cover" />
+                ) : (
+                  <Gem size={28} className="text-slate-400" />
+                )}
+              </div>
+              <div className="min-w-0 space-y-1">
+                <h2 className="text-lg font-black text-slate-900 break-words">{detailItem.itemName}</h2>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black ${detailItem.metalType === "GOLD" ? "bg-amber-100 text-amber-800" : "bg-slate-200 text-slate-700"}`}>
+                    {detailItem.metalType}
+                  </span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${detailItem.isActive ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`}>
+                    {detailItem.isActive ? "Active" : "Inactive"}
+                  </span>
+                </div>
+                {detailItem.sku && <div className="text-xs font-mono text-slate-500">SKU: {detailItem.sku}</div>}
+              </div>
+            </div>
+
+            <div className="border border-slate-200 rounded-2xl p-4 space-y-2.5 text-xs">
+              <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">Default Settings</div>
+              <div className="flex justify-between py-1 border-b border-slate-100">
+                <span className="text-slate-500">Default Tunch</span>
+                <span className="font-black text-slate-900">{Number(detailItem.defaultTunch || 0).toFixed(2)}%</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-100">
+                <span className="text-slate-500">Labour Type</span>
+                <span className="font-bold text-slate-900">{detailItem.defaultLabourType}</span>
+              </div>
+              <div className="flex justify-between py-1">
+                <span className="text-slate-500">Default Labour Rate</span>
+                <span className="font-black text-slate-900">
+                  {detailItem.defaultLabourType === "PERCENT" ? `${detailItem.defaultLabourRate}%` : `₹${detailItem.defaultLabourRate}`}
+                </span>
+              </div>
+            </div>
+
+            {detailItem.description && (
+              <div className="border border-slate-200 rounded-2xl p-4 space-y-1 text-xs">
+                <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">Description</div>
+                <p className="text-slate-700">{detailItem.description}</p>
+              </div>
+            )}
+          </div>
+
+          <div className="border-t border-slate-200 bg-white px-4 pt-3 pb-6 grid grid-cols-3 gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const target = detailItem;
+                setDetailItem(null);
+                openEditModal(target);
+              }}
+              className="py-3 rounded-xl bg-slate-900 text-white text-xs font-black"
+            >
+              Edit Item
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = detailItem;
+                setDetailItem(null);
+                handleDuplicate(target);
+              }}
+              className="py-3 rounded-xl border border-slate-200 bg-white text-slate-800 text-xs font-bold"
+            >
+              Duplicate
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = detailItem;
+                setDetailItem(null);
+                handleDelete(target.id, target.itemName);
+              }}
+              className="py-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 text-xs font-bold"
+            >
+              Delete
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {modalOpen && typeof document !== "undefined" && createPortal(
         <div className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4" onClick={() => setModalOpen(false)}>
           <form
