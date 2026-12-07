@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, Printer, Settings, Save, RefreshCw, Download, ChevronDown } from "lucide-react";
+import { Plus, Trash2, Printer, Settings, Save, RefreshCw, Download, ChevronDown, Wallet, Coins } from "lucide-react";
 import { toast } from "sonner";
 import { generateJewelleryA4Pdf } from "@/lib/jewellery/pdf-generator";
 import {
@@ -46,6 +46,8 @@ export default function JewelleryEstimatePage() {
   const [creatingCust, setCreatingCust] = useState(false);
   const [mobileEditIdx, setMobileEditIdx] = useState<number | null>(null);
   const [mobileExchangeEditIdx, setMobileExchangeEditIdx] = useState<number | null>(null);
+  const [showOldBalanceModal, setShowOldBalanceModal] = useState(false);
+  const [showJamaModal, setShowJamaModal] = useState(false);
   const [expandedMobileCards, setExpandedMobileCards] = useState<Record<number, boolean>>({});
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -287,7 +289,8 @@ export default function JewelleryEstimatePage() {
   };
 
   return (
-    <div className="p-4 md:p-6 pb-24 md:pb-8 max-w-7xl mx-auto space-y-5">
+    <div className="p-4 md:p-6 pb-24 md:pb-8 max-w-7xl mx-auto space-y-5 print:p-0 print:pb-0 print:max-w-none print:space-y-0">
+      <div className="space-y-5 print:hidden">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="pl-12 md:pl-0">
           <h1 className="text-xl md:text-2xl font-black text-slate-900">Jewellery Rough Estimate</h1>
@@ -307,12 +310,13 @@ export default function JewelleryEstimatePage() {
             <span className="text-[11px] text-slate-500">({rates.silverRateUnit === "PER_KG" ? "/kg" : "/g"})</span>
           </span>
         </div>
-        <a
-          href="/dashboard/jewellery/rates"
+        <button
+          type="button"
+          onClick={() => setShowRatesModal(true)}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
         >
           <Settings size={13} /> Edit Rates
-        </a>
+        </button>
       </div>
 
       {/* Customer Card + Popup Trigger */}
@@ -687,80 +691,9 @@ export default function JewelleryEstimatePage() {
         </div>
       </div>
 
-      {/* Old Balance & Jama */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-          <h3 className="text-xs font-black uppercase text-slate-700">Old Customer Balance</h3>
-          <div className="grid grid-cols-3 gap-2">
-            <div>
-              <label className="text-[10px] font-bold text-slate-500">Old Gold (g)</label>
-              <input type="number" step="0.001" value={oldGoldBalance} onChange={(e) => setOldGoldBalance(Number(e.target.value))} className="w-full px-2 py-1.5 rounded-lg border border-slate-200 font-mono text-xs" />
-            </div>
-            <div>
-              <label className="text-[10px] font-bold text-slate-500">Old Silver (g)</label>
-              <input type="number" step="0.001" value={oldSilverBalance} onChange={(e) => setOldSilverBalance(Number(e.target.value))} className="w-full px-2 py-1.5 rounded-lg border border-slate-200 font-mono text-xs" />
-            </div>
-            <div>
-              <label className="text-[10px] font-bold text-slate-500">Old Cash (₹)</label>
-              <input type="number" value={oldCashBalance} onChange={(e) => setOldCashBalance(Number(e.target.value))} className="w-full px-2 py-1.5 rounded-lg border border-slate-200 font-mono text-xs" />
-            </div>
-          </div>
-
-          <h3 className="text-xs font-black uppercase text-emerald-700 pt-2">Jama Details</h3>
-          <div className="grid grid-cols-3 gap-2">
-            <div>
-              <label className="text-[10px] font-bold text-slate-500">Jama Gold (g)</label>
-              <input type="number" step="0.001" value={jamaGoldWeight} onChange={(e) => setJamaGoldWeight(Number(e.target.value))} className="w-full px-2 py-1.5 rounded-lg border border-slate-200 font-mono text-xs" />
-            </div>
-            <div>
-              <label className="text-[10px] font-bold text-slate-500">Jama Silver (g)</label>
-              <input type="number" step="0.001" value={jamaSilverWeight} onChange={(e) => setJamaSilverWeight(Number(e.target.value))} className="w-full px-2 py-1.5 rounded-lg border border-slate-200 font-mono text-xs" />
-            </div>
-            <div>
-              <label className="text-[10px] font-bold text-slate-500">Cash Jama (₹)</label>
-              <input type="number" value={cashJama} onChange={(e) => setCashJama(Number(e.target.value))} className="w-full px-2 py-1.5 rounded-lg border border-slate-200 font-mono text-xs" />
-            </div>
-          </div>
-        </div>
-
-        {/* Remaining Baki Summary */}
-        <div className="bg-slate-900 text-white rounded-2xl p-5 flex flex-col justify-between">
-          <div className="space-y-2">
-            <div className="text-xs font-black uppercase tracking-wider text-amber-400">Remaining Baki (3 Independent Balances)</div>
-            <div className="grid grid-cols-3 gap-3 pt-2">
-              <div className="bg-white/10 rounded-xl p-3">
-                <div className="text-[10px] text-slate-300">Gold Baki</div>
-                <div className="text-lg font-black font-mono text-amber-300">{summary.bakiGold.toFixed(rates.weightPrecision)} g</div>
-              </div>
-              <div className="bg-white/10 rounded-xl p-3">
-                <div className="text-[10px] text-slate-300">Silver Baki</div>
-                <div className="text-lg font-black font-mono text-slate-200">{summary.bakiSilver.toFixed(rates.weightPrecision)} g</div>
-              </div>
-              <div className="bg-white/10 rounded-xl p-3">
-                <div className="text-[10px] text-slate-300">Cash Baki</div>
-                <div className="text-lg font-black font-mono text-emerald-300">₹{summary.bakiCash.toFixed(2)}</div>
-              </div>
-            </div>
-            <div className="text-xs text-slate-400 pt-2">
-              Optional Valuation at Current Bhav: <strong className="text-white">₹{summary.optionalTotalValuationInRupees.toFixed(2)}</strong>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleSaveEstimate}
-            className="mt-4 w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-sm flex items-center justify-center gap-2"
-          >
-            {saving ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}
-            Save Rough Estimate
-          </button>
-        </div>
-      </div>
-
       {/* Old Gold / Silver Exchange Section */}
       <div className="bg-white border border-amber-200 rounded-2xl p-4 space-y-3 shadow-sm">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-black uppercase tracking-wider text-amber-800">
               Old Gold / Silver Exchange (Submitted Metal)
@@ -776,7 +709,7 @@ export default function JewelleryEstimatePage() {
               handleAddExchangeItem();
               setMobileExchangeEditIdx(nextIdx);
             }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 shrink-0"
+            className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 shrink-0"
           >
             <Plus size={14} /> Add Old Gold / Silver
           </button>
@@ -784,6 +717,63 @@ export default function JewelleryEstimatePage() {
 
         {calculatedExchangeItems.length > 0 && (
           <div className="space-y-3">
+            {/* Desktop Single-Row Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-amber-200 text-[10px] uppercase text-amber-800 text-left">
+                    <th className="py-1.5 pr-2">#</th>
+                    <th className="py-1.5 pr-2">Description</th>
+                    <th className="py-1.5 pr-2">Metal</th>
+                    <th className="py-1.5 pr-2 text-right">Gross</th>
+                    <th className="py-1.5 pr-2 text-right">Less</th>
+                    <th className="py-1.5 pr-2 text-right">Net</th>
+                    <th className="py-1.5 pr-2 text-right">Tunch</th>
+                    <th className="py-1.5 pr-2 text-right">Fine</th>
+                    <th className="py-1.5 pr-2 text-right">Credit</th>
+                    <th className="py-1.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {calculatedExchangeItems.map((ex, idx) => (
+                    <tr key={`desk-ex-${idx}`} className="border-b border-amber-100 hover:bg-amber-50/40">
+                      <td className="py-2 pr-2 font-black text-amber-700">{String(idx + 1).padStart(2, "0")}</td>
+                      <td className="py-2 pr-2 font-bold text-slate-900">{ex.itemName || "Old Metal"}</td>
+                      <td className="py-2 pr-2 font-bold">{ex.metalType}</td>
+                      <td className="py-2 pr-2 text-right">{ex.grossWeight.toFixed(3)}g</td>
+                      <td className="py-2 pr-2 text-right">{ex.lessWeight.toFixed(3)}g</td>
+                      <td className="py-2 pr-2 text-right font-bold">{ex.netWeight.toFixed(3)}g</td>
+                      <td className="py-2 pr-2 text-right">{ex.tunch}%</td>
+                      <td className="py-2 pr-2 text-right font-black text-amber-800">{ex.fineWeight.toFixed(3)}g</td>
+                      <td className="py-2 pr-2 text-right font-black text-emerald-700">₹{ex.exchangeValue.toFixed(2)}</td>
+                      <td className="py-2 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setMobileExchangeEditIdx(idx)}
+                          className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 mr-1"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`Remove "${ex.itemName || `Exchange #${idx + 1}`}"?`)) {
+                              setExchangeItems((prev) => prev.filter((_, i) => i !== idx));
+                            }
+                          }}
+                          className="p-1 rounded-lg text-rose-500 hover:bg-rose-50"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Exchange Cards */}
+            <div className="md:hidden space-y-3">
             {calculatedExchangeItems.map((ex, idx) => (
               <div
                 key={idx}
@@ -859,6 +849,7 @@ export default function JewelleryEstimatePage() {
                 </div>
               </div>
             ))}
+            </div>
             <div className="flex justify-between items-center pt-2 border-t border-amber-200 text-xs font-black">
               <span className="text-slate-700">Total Old Gold/Silver Exchange Credit:</span>
               <span className="text-emerald-700">-₹{totalExchangeValue.toFixed(2)}</span>
@@ -877,6 +868,96 @@ export default function JewelleryEstimatePage() {
         )}
       </div>
 
+      {/* Old Balance & Jama */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-center gap-3">
+          <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+            Balance &amp; Jama Adjustments
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setShowOldBalanceModal(true)}
+              className="flex flex-col items-start gap-1.5 p-3.5 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-left transition"
+            >
+              <div className="flex items-center justify-between w-full">
+                <span className="w-8 h-8 rounded-xl bg-slate-900 text-white flex items-center justify-center">
+                  <Wallet size={16} />
+                </span>
+                {(oldGoldBalance !== 0 || oldSilverBalance !== 0 || oldCashBalance !== 0) && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                    Saved
+                  </span>
+                )}
+              </div>
+              <div className="text-xs font-black text-slate-900">Old Balance</div>
+              <div className="text-[10px] text-slate-500">
+                {oldGoldBalance !== 0 || oldSilverBalance !== 0 || oldCashBalance !== 0
+                  ? `G:${oldGoldBalance}g · S:${oldSilverBalance}g · ₹${oldCashBalance}`
+                  : "Tap to enter old dues"}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowJamaModal(true)}
+              className="flex flex-col items-start gap-1.5 p-3.5 rounded-2xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-50 text-left transition"
+            >
+              <div className="flex items-center justify-between w-full">
+                <span className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
+                  <Coins size={16} />
+                </span>
+                {(jamaGoldWeight !== 0 || jamaSilverWeight !== 0 || cashJama !== 0) && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                    Saved
+                  </span>
+                )}
+              </div>
+              <div className="text-xs font-black text-slate-900">Jama Details</div>
+              <div className="text-[10px] text-slate-500">
+                {jamaGoldWeight !== 0 || jamaSilverWeight !== 0 || cashJama !== 0
+                  ? `G:${jamaGoldWeight}g · S:${jamaSilverWeight}g · ₹${cashJama}`
+                  : "Tap to record Jama"}
+              </div>
+            </button>
+          </div>
+        </div>
+
+        {/* Remaining Baki Summary */}
+        <div className="bg-slate-900 text-white rounded-2xl p-5 flex flex-col justify-between">
+          <div className="space-y-2">
+            <div className="text-xs font-black uppercase tracking-wider text-amber-400">Remaining Baki (3 Independent Balances)</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
+              <div className="bg-white/10 rounded-xl p-3 flex sm:block items-center justify-between">
+                <div className="text-[11px] sm:text-[10px] text-slate-300">Gold Baki</div>
+                <div className="text-base sm:text-lg font-black font-mono tabular-nums text-amber-300">{summary.bakiGold.toFixed(rates.weightPrecision)} g</div>
+              </div>
+              <div className="bg-white/10 rounded-xl p-3 flex sm:block items-center justify-between">
+                <div className="text-[11px] sm:text-[10px] text-slate-300">Silver Baki</div>
+                <div className="text-base sm:text-lg font-black font-mono tabular-nums text-slate-200">{summary.bakiSilver.toFixed(rates.weightPrecision)} g</div>
+              </div>
+              <div className="bg-white/10 rounded-xl p-3 flex sm:block items-center justify-between">
+                <div className="text-[11px] sm:text-[10px] text-slate-300">Cash Baki</div>
+                <div className="text-base sm:text-lg font-black font-mono tabular-nums text-emerald-300">₹{summary.bakiCash.toFixed(2)}</div>
+              </div>
+            </div>
+            <div className="text-xs text-slate-400 pt-2">
+              Optional Valuation at Current Bhav: <strong className="text-white">₹{summary.optionalTotalValuationInRupees.toFixed(2)}</strong>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSaveEstimate}
+            className="mt-4 w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-sm flex items-center justify-center gap-2"
+          >
+            {saving ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}
+            Save Rough Estimate
+          </button>
+        </div>
+      </div>
+
       {/* Bottom Print & Download Actions */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 print:hidden">
         <div className="text-xs font-black uppercase tracking-wider text-slate-600">
@@ -886,7 +967,7 @@ export default function JewelleryEstimatePage() {
           <select
             value={paperSize}
             onChange={(e) => setPaperSize(e.target.value as any)}
-            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold"
+            className="col-span-2 sm:col-span-1 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold"
           >
             <option value="58mm">58mm Thermal</option>
             <option value="80mm">80mm Thermal</option>
@@ -922,7 +1003,7 @@ export default function JewelleryEstimatePage() {
               });
               toast.success("A4 PDF downloaded");
             }}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
+            className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
           >
             <Download size={14} /> Download PDF (A4)
           </button>
@@ -956,8 +1037,10 @@ export default function JewelleryEstimatePage() {
         </div>
       </div>
 
+      </div>
+
       {/* Live Print Preview */}
-      <div className="pt-4">
+      <div id="jewellery-print-area" className="pt-4 print:pt-0">
         <JewelleryPrintTemplate
           shopName={profile?.businessName || "Jewellery Store"}
           shopAddress={profile?.businessAddress}
@@ -986,63 +1069,105 @@ export default function JewelleryEstimatePage() {
       </div>
 
       {/* Edit Rates Modal */}
-      {showRatesModal && (
-        <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-black text-slate-900">Set Gold &amp; Silver Rates</h3>
-              <button type="button" onClick={() => setShowRatesModal(false)} className="px-2 py-1 rounded-lg text-xs font-bold hover:bg-slate-100">
-                ✕
-              </button>
+      {showRatesModal && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-[1px] flex items-end sm:items-start sm:pt-[10vh] justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowRatesModal(false);
+          }}
+        >
+          <div className="bg-white rounded-t-3xl sm:rounded-2xl w-full sm:max-w-[500px] max-h-[88dvh] sm:max-h-[80vh] flex flex-col shadow-2xl animate-in slide-in-from-bottom sm:fade-in sm:zoom-in-95 duration-200 overflow-hidden">
+            {/* Mobile drag handle */}
+            <div className="pt-2.5 pb-1 sm:hidden shrink-0">
+              <div className="w-10 h-1 bg-slate-200 rounded-full mx-auto" />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3 px-5 pt-3 sm:pt-5 pb-3 border-b border-slate-100 shrink-0">
               <div>
-                <label className="text-[10px] font-bold uppercase text-amber-800 block mb-1">Gold Rate (₹)</label>
-                <input
-                  type="number"
-                  value={rates.goldRate}
-                  onChange={(e) => setRates({ ...rates, goldRate: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-xl border border-amber-300 text-sm font-bold"
-                />
+                <h3 className="text-base sm:text-lg font-black text-slate-900">Edit Gold &amp; Silver Rates</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Update current jewellery market rates</p>
               </div>
-              <div>
-                <label className="text-[10px] font-bold uppercase text-amber-800 block mb-1">Gold Unit</label>
-                <select
-                  value={rates.goldRateUnit}
-                  onChange={(e) => setRates({ ...rates, goldRateUnit: e.target.value as any })}
-                  className="w-full px-3 py-2 rounded-xl border border-amber-300 text-xs font-bold"
-                >
-                  <option value="PER_10G">Per 10 Gram</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[10px] font-bold uppercase text-slate-700 block mb-1">Silver Rate (₹)</label>
-                <input
-                  type="number"
-                  value={rates.silverRate}
-                  onChange={(e) => setRates({ ...rates, silverRate: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-bold uppercase text-slate-700 block mb-1">Silver Unit</label>
-                <select
-                  value={rates.silverRateUnit}
-                  onChange={(e) => setRates({ ...rates, silverRateUnit: e.target.value as any })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
-                >
-                  <option value="PER_KG">Per 1 KG</option>
-                  <option value="PER_10G">Per 10 Gram</option>
-                </select>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setShowRatesModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold"
+                aria-label="Close"
+                className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors shrink-0"
               >
-                Close
+                ✕
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-5 space-y-4 overflow-y-auto">
+              {/* Gold Rate Section */}
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-3.5 space-y-2.5">
+                <div className="text-[11px] font-black uppercase tracking-wider text-amber-800">Gold Rate</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Gold Rate (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      inputMode="decimal"
+                      value={rates.goldRate}
+                      onChange={(e) => setRates({ ...rates, goldRate: Math.max(0, Number(e.target.value) || 0) })}
+                      className="w-full h-11 px-3 rounded-xl border border-amber-300 bg-white text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Rate Unit</label>
+                    <select
+                      value={rates.goldRateUnit}
+                      onChange={(e) => setRates({ ...rates, goldRateUnit: e.target.value as any })}
+                      className="w-full h-11 px-3 rounded-xl border border-amber-300 bg-white text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                    >
+                      <option value="PER_10G">Per 10 Gram</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Silver Rate Section */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-2.5">
+                <div className="text-[11px] font-black uppercase tracking-wider text-slate-700">Silver Rate</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Silver Rate (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      inputMode="decimal"
+                      value={rates.silverRate}
+                      onChange={(e) => setRates({ ...rates, silverRate: Math.max(0, Number(e.target.value) || 0) })}
+                      className="w-full h-11 px-3 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Rate Unit</label>
+                    <select
+                      value={rates.silverRateUnit}
+                      onChange={(e) => setRates({ ...rates, silverRateUnit: e.target.value as any })}
+                      className="w-full h-11 px-3 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                    >
+                      <option value="PER_KG">Per 1 KG</option>
+                      <option value="PER_10G">Per 10 Gram</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-4 border-t border-slate-100 bg-white flex items-center justify-end gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowRatesModal(false)}
+                className="flex-1 sm:flex-none h-11 sm:h-10 px-4 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                Cancel
               </button>
               <button
                 type="button"
@@ -1050,13 +1175,14 @@ export default function JewelleryEstimatePage() {
                   await handleSaveRates();
                   setShowRatesModal(false);
                 }}
-                className="px-5 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
+                className="flex-1 sm:flex-none h-11 sm:h-10 px-5 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 transition-colors shadow-sm"
               >
                 Save Rates
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Mobile Full-Screen Item Editor (Portal) */}
@@ -1214,9 +1340,16 @@ export default function JewelleryEstimatePage() {
         document.body
       )}
 
-      {/* Full-Screen Old Gold / Silver Exchange Editor (Portal) */}
+      {/* Full-Screen Mobile / Centered Desktop Old Gold / Silver Exchange Editor (Portal) */}
       {mobileExchangeEditIdx !== null && exchangeItems[mobileExchangeEditIdx] && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[9999] bg-white flex flex-col h-[100dvh]">
+        <div
+          className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4"
+          onClick={() => setMobileExchangeEditIdx(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full md:max-w-xl h-[100dvh] md:h-auto md:max-h-[90vh] md:rounded-2xl flex flex-col shadow-2xl overflow-hidden"
+          >
           <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-white shrink-0">
             <div>
               <h3 className="text-base font-black text-slate-900">
@@ -1377,6 +1510,83 @@ export default function JewelleryEstimatePage() {
             >
               Done &amp; Save Exchange
             </button>
+          </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Old Balance Popup (Mobile Bottom Sheet / Desktop Centered Modal) */}
+      {showOldBalanceModal && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4"
+          onClick={() => setShowOldBalanceModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full md:max-w-lg rounded-t-3xl md:rounded-2xl p-5 pb-7 md:pb-5 space-y-4 shadow-2xl"
+          >
+            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto md:hidden" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-slate-900">Old Customer Balance</h3>
+              <button type="button" onClick={() => setShowOldBalanceModal(false)} className="p-1.5 rounded-lg bg-slate-100 text-xs font-bold">✕</button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Old Gold (g)</label>
+                <input type="number" step="0.001" value={oldGoldBalance} onChange={(e) => setOldGoldBalance(Number(e.target.value))} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-mono text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Old Silver (g)</label>
+                <input type="number" step="0.001" value={oldSilverBalance} onChange={(e) => setOldSilverBalance(Number(e.target.value))} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-mono text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Old Cash (₹)</label>
+                <input type="number" step="0.01" value={oldCashBalance} onChange={(e) => setOldCashBalance(Number(e.target.value))} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-mono text-sm" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <button type="button" onClick={() => setShowOldBalanceModal(false)} className="py-2.5 rounded-xl border border-slate-200 text-xs font-bold">Cancel</button>
+              <button type="button" onClick={() => setShowOldBalanceModal(false)} className="py-2.5 rounded-xl bg-slate-900 text-white text-xs font-black">Save Old Balance</button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Jama Details Popup (Mobile Bottom Sheet / Desktop Centered Modal) */}
+      {showJamaModal && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4"
+          onClick={() => setShowJamaModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full md:max-w-lg rounded-t-3xl md:rounded-2xl p-5 pb-7 md:pb-5 space-y-4 shadow-2xl"
+          >
+            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto md:hidden" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-emerald-800">Jama Details</h3>
+              <button type="button" onClick={() => setShowJamaModal(false)} className="p-1.5 rounded-lg bg-slate-100 text-xs font-bold">✕</button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Jama Gold (g)</label>
+                <input type="number" step="0.001" value={jamaGoldWeight} onChange={(e) => setJamaGoldWeight(Number(e.target.value))} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-mono text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Jama Silver (g)</label>
+                <input type="number" step="0.001" value={jamaSilverWeight} onChange={(e) => setJamaSilverWeight(Number(e.target.value))} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-mono text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Cash Jama (₹)</label>
+                <input type="number" step="0.01" value={cashJama} onChange={(e) => setCashJama(Number(e.target.value))} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-mono text-sm" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <button type="button" onClick={() => setShowJamaModal(false)} className="py-2.5 rounded-xl border border-slate-200 text-xs font-bold">Cancel</button>
+              <button type="button" onClick={() => setShowJamaModal(false)} className="py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">Save Jama Details</button>
+            </div>
           </div>
         </div>,
         document.body
@@ -1622,7 +1832,8 @@ export default function JewelleryEstimatePage() {
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

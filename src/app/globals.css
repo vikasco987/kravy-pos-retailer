@@ -1283,6 +1283,25 @@ nextjs-portal, #__next-build-watcher, [data-vercel-toolbar] {
   [data-floating-ui="true"] {
     display: none !important;
   }
+
+  html:has(#jewellery-print-area),
+  body:has(#jewellery-print-area) {
+    overflow: visible !important;
+    height: auto !important;
+    background: #fff !important;
+  }
+
+  body:has(#jewellery-print-area) aside,
+  body:has(#jewellery-print-area) nav,
+  body:has(#jewellery-print-area) header {
+    display: none !important;
+  }
+
+  body:has(#jewellery-print-area) #jewellery-print-area {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
 }
 
 /* ===============================
