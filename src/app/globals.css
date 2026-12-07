@@ -1275,6 +1275,13 @@ nextjs-portal, #__next-build-watcher, [data-vercel-toolbar] {
   display: none !important;
 }
 
+@media (max-width: 767px) {
+  main:has(#jewellery-page-root) > div,
+  main:has(#jewellery-items-root) > div {
+    padding: 8px 10px !important;
+  }
+}
+
 @media print {
   .print\:hidden,
   .print-hidden,

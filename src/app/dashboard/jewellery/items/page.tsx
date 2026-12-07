@@ -340,10 +340,10 @@ export default function JewelleryItemsPage() {
   };
 
   return (
-    <div className="w-full px-3 py-4 md:p-6 pb-24 md:pb-6 md:max-w-7xl md:mx-auto space-y-4 md:space-y-6">
+    <div id="jewellery-items-root" className="w-full p-0 md:p-6 pb-24 md:pb-6 md:max-w-7xl md:mx-auto space-y-3 md:space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-3 md:gap-4">
+        <div className="pl-12 md:pl-0">
           <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2.5 tracking-tight">
             <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center">
               <Gem size={20} />
@@ -354,7 +354,7 @@ export default function JewelleryItemsPage() {
             Manage reusable Gold &amp; Silver items, images, SKU, categories, Tunch (%) &amp; Labour
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center gap-2 sm:gap-2.5">
           <button
             type="button"
             onClick={() => setCatModalOpen(true)}

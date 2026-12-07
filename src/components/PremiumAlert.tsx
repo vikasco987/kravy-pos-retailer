@@ -1,12 +1,14 @@
 "use client";
-
+import { useCurrency } from "@/lib/currency-context";
+import { performLogout } from "@/lib/logout";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { 
-    Zap, 
-    Check, 
-    ChevronRight, 
-    Sparkles, 
+import {
+    Zap,
+    Check,
+    Minus,
+    ChevronRight,
+    Sparkles,
     X,
     Lock,
     Crown,
@@ -15,263 +17,775 @@ import {
     Plus,
     Printer,
     CreditCard,
-    ArrowRight
+    ArrowRight,
+    Copy,
+    LogOut,
+    User as UserIcon,
+    Mail,
+    Building
 } from "lucide-react";
+import { useAuthContext } from "@/components/AuthContext";
 
 interface PremiumAlertProps {
     profile: any;
 }
 
-const plans = [
+interface PlanFeature {
+    label: string;
+    value: string; // "yes", "-", or specific string like "KOT", "KDS + KOT", "5 Staff", etc.
+}
+
+interface PlanItem {
+    key: string;
+    name: string;
+    price: string;
+    originalPrice: string;
+    discountPercent: string;
+    durationLabel: string;
+    description: string;
+    popular?: boolean;
+    highlight?: boolean;
+    features: PlanFeature[];
+}
+
+const plans: PlanItem[] = [
     {
-      key: "year1",
-      name: "1 Year Plan",
-      price: "6,000",
-      originalPrice: "12,000",
-      description: "Ideal for businesses of every size.",
-      features: [
-        "Free Thermal Printer + 5 Rolls",
-        "Unlimited invoices",
-        "Analytics dashboard",
-        "Inventory management",
-        "Tax / GST management",
-        "Invoice with logo & QR",
-        "Chat & Email support",
-      ],
+        key: "starter",
+        name: "Starter",
+        price: "5,999",
+        originalPrice: "20,000",
+        discountPercent: "70% OFF",
+        durationLabel: "Lifetime Free",
+        description: "Essential POS setup for new & single counters.",
+        features: [
+            { label: "Billing & POS Operations", value: "yes" },
+            { label: "Table & Floor Management", value: "-" },
+            { label: "Kitchen Operations (KOT)", value: "KOT" },
+            { label: "Menu & Catalog Management", value: "yes" },
+            { label: "Inventory & Stock Control", value: "yes" },
+            { label: "QR Digital Ordering & Contactless", value: "-" },
+            { label: "Reports & Business Intelligence", value: "yes" },
+            { label: "CRM, Loyalty & Customer Parties", value: "-" },
+            { label: "Expenses & Financial Accounting", value: "-" },
+            { label: "Multi-Store & Enterprise Management", value: "-" },
+            { label: "Specialized Verticals: Hotel PMS", value: "-" },
+            { label: "HR book - Attendance & Payroll", value: "5 Staff" },
+            { label: "Get Repeat - Website Builder", value: "-" },
+            { label: "Automations & Communication", value: "-" },
+            { label: "Staff & Security Access Control", value: "yes" },
+            { label: "Super Admin Operations", value: "yes" },
+            { label: "Google Review", value: "AI + manual reply" },
+            { label: "Whatsapp Manual", value: "yes" },
+        ],
     },
     {
-      key: "year2",
-      name: "2 Year Plan",
-      price: "8,000",
-      originalPrice: "16,000",
-      description: "Best choice for growing businesses.",
-      features: [
-        "Free Thermal Printer + 5 Rolls",
-        "Everything in 1 Year plan",
-        "Advanced Kitchen workflow",
-        "Coupons & Loyalty system",
-        "Table QR ordering system",
-        "Inventory alerts",
-        "Priority support",
-      ],
-      popular: true
+        key: "professional",
+        name: "Professional",
+        price: "11,999",
+        originalPrice: "40,000",
+        discountPercent: "70% OFF",
+        durationLabel: "Lifetime Free",
+        description: "Complete dine-in, QR and multi-station management.",
+        popular: true,
+        features: [
+            { label: "Billing & POS Operations", value: "yes" },
+            { label: "Table & Floor Management", value: "yes" },
+            { label: "Kitchen Operations (KOT & KDS)", value: "KDS + KOT" },
+            { label: "Menu & Catalog Management", value: "yes" },
+            { label: "Inventory & Stock Control", value: "yes" },
+            { label: "QR Digital Ordering & Contactless", value: "yes" },
+            { label: "Reports & Business Intelligence", value: "yes" },
+            { label: "CRM, Loyalty & Customer Parties", value: "yes" },
+            { label: "Expenses & Financial Accounting", value: "yes" },
+            { label: "Multi-Store & Enterprise Management", value: "-" },
+            { label: "Specialized Verticals: Hotel PMS", value: "-" },
+            { label: "HR book - Attendance & Payroll", value: "30 Staff" },
+            { label: "Get Repeat - Website Builder", value: "-" },
+            { label: "Automations & Communication", value: "-" },
+            { label: "Staff & Security Access Control", value: "yes" },
+            { label: "Super Admin Operations", value: "yes" },
+            { label: "Google Review", value: "AI + Suggestion" },
+            { label: "Whatsapp Automation", value: "yes" },
+        ],
     },
     {
-      key: "year3",
-      name: "3 Year Plan",
-      price: "9,500",
-      originalPrice: "20,000",
-      description: "Maximum savings for long-term use.",
-      features: [
-        "Free Thermal Printer + 5 Rolls",
-        "Everything in 2 Year plan",
-        "Kitchen automation",
-        "Smart inventory tracking",
-        "Advanced tax reports",
-        "Lifetime priority support",
-        "VIP Onboarding",
-      ],
-      highlight: true,
+        key: "premium",
+        name: "Premium",
+        price: "23,999",
+        originalPrice: "80,000",
+        discountPercent: "70% OFF",
+        durationLabel: "Lifetime Free",
+        description: "Ultimate enterprise suite with website builder & unlimited staff.",
+        highlight: true,
+        features: [
+            { label: "Billing & POS Operations", value: "yes" },
+            { label: "Table & Floor Management", value: "yes" },
+            { label: "Kitchen Operations (KOT & KDS)", value: "KDS + KOT" },
+            { label: "Menu & Catalog Management", value: "yes" },
+            { label: "Inventory & Stock Control", value: "yes" },
+            { label: "QR Digital Ordering & Contactless", value: "yes" },
+            { label: "Reports & Business Intelligence", value: "yes" },
+            { label: "CRM, Loyalty & Customer Parties", value: "yes" },
+            { label: "Expenses & Financial Accounting", value: "yes" },
+            { label: "Multi-Store & Enterprise Management", value: "yes" },
+            { label: "Specialized Verticals: Hotel PMS", value: "yes" },
+            { label: "HR book - Attendance & Payroll", value: "Unlimited" },
+            { label: "Get Repeat - Website Builder", value: "yes" },
+            { label: "Automations & Communication", value: "yes" },
+            { label: "Staff & Security Access Control", value: "yes" },
+            { label: "Super Admin Operations", value: "yes" },
+            { label: "Google Review", value: "AI + Diversification" },
+            { label: "Whatsapp Automation", value: "yes" },
+        ],
     },
 ];
 
 export default function PremiumAlert({ profile }: PremiumAlertProps) {
+    const { currencySymbol: sym } = useCurrency();
+    const { user: authUser } = useAuthContext();
+    const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
     const [isOpen, setIsOpen] = useState(false);
 
-    useEffect(() => {
-        if (!profile) return;
-        const isPremium = profile.isPremium === true;
-        const forceShow = profile.showPremiumPopup === true;
-        const isFrozen = profile.isFrozen === true;
-        if (isFrozen || (!isPremium && forceShow)) {
-            setIsOpen(true);
-        }
-    }, [profile]);
+    // Token Discount States (15-min validity)
+    const [tokenInput, setTokenInput] = useState("");
+    const [tokenLoading, setTokenLoading] = useState(false);
+    const [tokenError, setTokenError] = useState<string | null>(null);
+    const [appliedToken, setAppliedToken] = useState<{
+        code: string;
+        originalPrice: number;
+        agreedPrice: number;
+        discountAmount: number;
+        expiresAt: string;
+        remainingSeconds: number;
+    } | null>(null);
 
-    const handlePlanSelect = (planKey: string, price: string) => {
-        // Use clerkId or userId if available
-        const identifier = profile?.clerkId || profile?.userId;
-        const amount = price.replace(',', '');
-        const bridgeUrl = window.location.hostname === 'localhost' 
-            ? `http://localhost:3000/bridge` 
-            : `https://www.kravy.in/bridge`;
-            
-        // Even if not logged in (no identifier), redirect to bridge to handle there
-        window.location.href = `${bridgeUrl}?source=billing&clerkId=${identifier || 'guest'}&amount=${amount}&plan=${planKey}`;
+    // Live countdown timer for 15-minute validity
+    useEffect(() => {
+        if (!appliedToken) return;
+        const interval = setInterval(() => {
+            const now = new Date().getTime();
+            const exp = new Date(appliedToken.expiresAt).getTime();
+            const diffSec = Math.max(0, Math.floor((exp - now) / 1000));
+            if (diffSec <= 0) {
+                setAppliedToken(null);
+                setTokenError("Token has expired (15-minute validity ended)");
+                clearInterval(interval);
+            } else {
+                setAppliedToken((prev) => prev ? { ...prev, remainingSeconds: diffSec } : null);
+            }
+        }, 1000);
+        return () => clearInterval(interval);
+    }, [appliedToken?.expiresAt]);
+
+    const handleApplyToken = async () => {
+        const clean = tokenInput.trim().toUpperCase();
+        if (!clean) return;
+        setTokenLoading(true);
+        setTokenError(null);
+        try {
+            const res = await fetch(`/api/admin/subscription-token?code=${encodeURIComponent(clean)}`);
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                setTokenError(data.error || "Invalid or expired token");
+                setAppliedToken(null);
+            } else {
+                setAppliedToken(data.token);
+                setTokenError(null);
+            }
+        } catch (err: any) {
+            setTokenError("Error connecting to server to verify token");
+        } finally {
+            setTokenLoading(false);
+        }
     };
+
+    const handleRemoveToken = () => {
+        setAppliedToken(null);
+        setTokenInput("");
+        setTokenError(null);
+    };
+
+    const customerId = profile?.userId || profile?.clerkId || authUser?.businessId || authUser?.id || "";
+    const customerName = profile?.businessName || profile?.contactPersonName || authUser?.name || "Customer";
+    const customerPhone = profile?.contactPersonPhone || "";
+    const customerEmail = profile?.contactPersonEmail || profile?.businessEmail || authUser?.email || "";
+
+    const copyToClipboard = (text: string, key: string) => {
+        if (!text) return;
+        navigator.clipboard.writeText(text);
+        setCopiedKey(key);
+        setTimeout(() => setCopiedKey(null), 2000);
+    };
+
+    // Check 3-day trial period: from trialStartedAt or createdAt (for new accounts fallback to now)
+    const rawTrialStart = profile?.trialStartedAt || profile?.createdAt || (profile?.id ? null : new Date());
+    const trialStart = rawTrialStart ? new Date(rawTrialStart) : new Date();
+    const trialEnd = new Date(trialStart.getTime() + 3 * 24 * 60 * 60 * 1000);
+    const isTrialActive = Boolean(trialEnd && new Date() < trialEnd);
+
+    // If premiumEndDate is missing/null while isPremium is true, consider active (lifetime/ongoing)
+    const isPlanValid = Boolean(
+        profile?.isPremium && (!profile?.premiumEndDate || new Date(profile.premiumEndDate) >= new Date())
+    );
+    const hasNoActivePlan = !isPlanValid;
+    // Only strictly lock/freeze after the 3-day trial has passed and there is no active paid plan
+    const shouldFreezeAndShowPopup = profile?.isFrozen || (hasNoActivePlan && !isTrialActive);
+    const isStrict = shouldFreezeAndShowPopup;
+
+    const visiblePlans = plans;
+
+    // Listen for custom trigger to open modal on demand (e.g., from SubscriptionIndicator "Renew Plan")
+    useEffect(() => {
+        const handleOpen = () => setIsOpen(true);
+        window.addEventListener("kravy_open_premium_modal", handleOpen);
+        return () => window.removeEventListener("kravy_open_premium_modal", handleOpen);
+    }, []);
+
+    useEffect(() => {
+        // If user is within their active 3-day trial, never auto-popup or freeze
+        if (isTrialActive && !profile?.isFrozen) {
+            setIsOpen(false);
+            return;
+        }
+
+        if (!profile) return;
+        const forceShow = profile.showPremiumPopup === true;
+
+        // Strict popup opens ONLY after 3-day trial ends (or if profile is explicitly frozen / forceShow)
+        if (shouldFreezeAndShowPopup || forceShow) {
+            setIsOpen(true);
+        } else {
+            setIsOpen(false);
+        }
+    }, [profile, shouldFreezeAndShowPopup, isTrialActive]);
+
+    // Check for pending mobile subscription when returning to app
+    useEffect(() => {
+        const checkPendingSubscription = async () => {
+            try {
+                const pendingRaw = localStorage.getItem("kravy_pending_sub");
+                if (!pendingRaw) return;
+                const pending = JSON.parse(pendingRaw);
+                // Only check if created within last 2 hours
+                if (pending && pending.subscriptionId && Date.now() - (pending.timestamp || 0) < 2 * 60 * 60 * 1000) {
+                    const res = await fetch(`/api/razorpay/verify?subscriptionId=${encodeURIComponent(pending.subscriptionId)}&planKey=${encodeURIComponent(pending.planKey || "demo3days")}&customerId=${encodeURIComponent(pending.customerId || "")}&profileId=${encodeURIComponent(pending.profileId || "")}&amount=${encodeURIComponent(pending.amount || "1")}`);
+                    const data = await res.json();
+                    if (data && (data.success || data.activated)) {
+                        localStorage.removeItem("kravy_pending_sub");
+                        localStorage.removeItem("kravy_business_profile");
+                        sessionStorage.clear();
+                        setIsOpen(false);
+                        window.location.reload();
+                    }
+                }
+            } catch (err) {
+                console.warn("Could not check pending subscription:", err);
+            }
+        };
+
+        checkPendingSubscription();
+
+        // Also check whenever user switches back to Kravy app (window focus or visibilitychange)
+        const onVisibilityChange = () => {
+            if (document.visibilityState === "visible") {
+                checkPendingSubscription();
+            }
+        };
+        window.addEventListener("focus", checkPendingSubscription);
+        document.addEventListener("visibilitychange", onVisibilityChange);
+        return () => {
+            window.removeEventListener("focus", checkPendingSubscription);
+            document.removeEventListener("visibilitychange", onVisibilityChange);
+        };
+    }, []);
+
+    const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+
+    // Dynamic Razorpay SDK loader
+    const loadRazorpayScript = () => {
+        return new Promise((resolve) => {
+            if (typeof window !== "undefined" && (window as any).Razorpay) {
+                resolve(true);
+                return;
+            }
+            const script = document.createElement("script");
+            script.src = "https://checkout.razorpay.com/v1/checkout.js";
+            script.onload = () => resolve(true);
+            script.onerror = () => resolve(false);
+            document.body.appendChild(script);
+        });
+    };
+
+    const handlePlanSelect = async (planKey: string, price: string) => {
+        try {
+            setLoadingPlan(planKey);
+
+            // 1. Load Razorpay script
+            const res = await loadRazorpayScript();
+            if (!res) {
+                alert("Failed to load Razorpay SDK. Please check your internet connection.");
+                setLoadingPlan(null);
+                return;
+            }
+
+            const numericOriginalPrice = Number(price.replace(/,/g, ''));
+            const isTokenForThisPlan = appliedToken && appliedToken.originalPrice === numericOriginalPrice;
+            const effectivePrice = isTokenForThisPlan ? appliedToken.agreedPrice : numericOriginalPrice;
+
+            // 2. Create Order from Backend
+            const orderRes = await fetch("/api/razorpay/order", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    amount: effectivePrice,
+                    planKey,
+                    customerId,
+                    customerName,
+                    customerPhone,
+                    customerEmail,
+                    tokenCode: isTokenForThisPlan ? appliedToken.code : undefined,
+                }),
+            });
+
+            const orderData = await orderRes.json();
+
+            if (!orderRes.ok || (!orderData.orderId && !orderData.subscriptionId)) {
+                throw new Error(orderData.error || "Failed to initiate payment");
+            }
+
+            const isSub = Boolean(orderData.isSubscription && orderData.subscriptionId);
+
+            // 3. Configure Razorpay Options
+            const isNativeMobileApp = typeof window !== "undefined" &&
+                Boolean((window as any).Capacitor) &&
+                typeof (window as any).Capacitor.isNativePlatform === "function" &&
+                (window as any).Capacitor.isNativePlatform() === true &&
+                (window as any).Capacitor.getPlatform?.() !== "web";
+
+            const options: any = {
+                key: orderData.keyId,
+                name: "Kravy POS",
+                description: `Kravy POS Subscription: ${planKey}`,
+                currency: orderData.currency || "INR",
+                handler: async function (response: any) {
+                    try {
+                        setLoadingPlan(planKey);
+                        // 4. Verify Payment on Backend
+                        const verifyRes = await fetch("/api/razorpay/verify", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                                razorpay_order_id: response.razorpay_order_id || null,
+                                razorpay_subscription_id: response.razorpay_subscription_id || orderData.subscriptionId || null,
+                                razorpay_payment_id: response.razorpay_payment_id,
+                                razorpay_signature: response.razorpay_signature,
+                                profileId: profile?.id || "",
+                                customerId,
+                                planKey,
+                                amount: effectivePrice,
+                                customerName,
+                                customerPhone,
+                                customerEmail,
+                                tokenCode: isTokenForThisPlan ? appliedToken.code : undefined,
+                            }),
+                        });
+
+                        const verifyData = await verifyRes.json();
+                        if (verifyRes.ok && verifyData.success) {
+                            try {
+                                localStorage.removeItem("kravy_business_profile");
+                                localStorage.removeItem("kravy_pending_sub");
+                                sessionStorage.clear();
+                            } catch (e) { }
+                            alert("Payment Successful! Your Kravy POS Subscription has been activated.");
+                            setIsOpen(false);
+                            window.location.reload();
+                        } else {
+                            alert(verifyData.error || "Payment verification failed. Please contact support.");
+                        }
+                    } catch (verifyErr: any) {
+                        console.error("Verification error:", verifyErr);
+                        alert("Error verifying payment: " + verifyErr.message);
+                    } finally {
+                        setLoadingPlan(null);
+                    }
+                },
+                prefill: {
+                    name: customerName || "",
+                    email: customerEmail || "",
+                    contact: customerPhone || "",
+                },
+                theme: {
+                    color: "#f05638",
+                },
+                modal: {
+                    ondismiss: function () {
+                        setLoadingPlan(null);
+                    },
+                },
+            };
+
+            if (isSub) {
+                options.subscription_id = orderData.subscriptionId;
+                options.recurring = "1";
+            } else {
+                options.order_id = orderData.orderId;
+                options.amount = orderData.amount;
+            }
+
+            // On Native Mobile App: Prefer Hosted Payment Link (supports full UPI, GPay, PhonePe, Paytm, BHIM & UPI ID)
+            if (isNativeMobileApp) {
+                if (orderData.shortUrl) {
+                    window.location.href = orderData.shortUrl;
+                    return;
+                }
+                try {
+                    // @ts-expect-error capacitor-razorpay is optional on web builds
+                    const { Checkout } = await import("capacitor-razorpay");
+                    const nativeOptions: any = {
+                        key: options.key,
+                        amount: String(orderData.amount || effectivePrice * 100),
+                        currency: options.currency || "INR",
+                        name: options.name,
+                        description: options.description,
+                        prefill: options.prefill,
+                        theme: options.theme,
+                        config: {
+                            display: {
+                                blocks: {
+                                    upi: {
+                                        name: "Pay via UPI",
+                                        instruments: [{ method: "upi" }],
+                                    },
+                                },
+                                sequence: ["block.upi"],
+                                preferences: {
+                                    show_default_blocks: true,
+                                },
+                            },
+                        },
+                    };
+                    if (isSub) {
+                        nativeOptions.subscription_id = orderData.subscriptionId;
+                    } else {
+                        nativeOptions.order_id = orderData.orderId;
+                    }
+                    const nativeRes: any = await Checkout.open(nativeOptions);
+                    const responsePayload = nativeRes?.response || nativeRes;
+                    if (responsePayload?.razorpay_payment_id) {
+                        await options.handler(responsePayload);
+                        return;
+                    }
+                } catch (nativeErr: any) {
+                    const errMsg = typeof nativeErr === "string" ? nativeErr : nativeErr?.message || "";
+                    if (errMsg.toLowerCase().includes("cancel") || errMsg.toLowerCase().includes("dismiss")) {
+                        setLoadingPlan(null);
+                        return;
+                    }
+                    console.warn("Native Razorpay checkout fallback:", nativeErr);
+                    if (orderData.shortUrl) {
+                        window.location.href = orderData.shortUrl;
+                        return;
+                    }
+                }
+            }
+
+            // On Desktop & Laptop Browsers: Keep the exact same seamless in-page Razorpay modal!
+            const rzp = new (window as any).Razorpay(options);
+            rzp.on("payment.failed", function (response: any) {
+                console.error("Payment failed:", response.error);
+                alert(`Payment Failed: ${response.error.description || response.error.reason}`);
+                setLoadingPlan(null);
+            });
+
+            rzp.open();
+        } catch (err: any) {
+            console.error("Razorpay initiation error:", err);
+            alert("Error initiating payment: " + err.message);
+        } finally {
+            setLoadingPlan(null);
+        }
+    };
+
+    const [hoveredPlan, setHoveredPlan] = useState<string | null>(null);
 
     return (
         <AnimatePresence>
             {isOpen && (
-                <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xl">
+                <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-slate-900/60 backdrop-blur-xl overflow-y-auto">
                     <motion.div
-                        initial={{ opacity: 0, scale: 0.9, y: 40 }}
+                        initial={{ opacity: 0, scale: 0.95, y: 20 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.9, y: 40 }}
-                        className="bg-white dark:bg-[#09090b] rounded-[3.5rem] w-full max-w-6xl max-h-[90vh] overflow-hidden shadow-[0_50px_100px_-20px_rgba(0,0,0,0.5)] relative border border-white/5 flex flex-col md:flex-row"
+                        exit={{ opacity: 0, scale: 0.95, y: 20 }}
+                        className="bg-[#fafbfc] dark:bg-[#0c0d12] rounded-3xl sm:rounded-[2.5rem] w-full max-w-[1360px] max-h-[95vh] shadow-[0_40px_100px_-20px_rgba(0,0,0,0.4)] relative border border-slate-200/80 dark:border-white/10 flex flex-col overflow-hidden my-auto"
+                        style={{
+                            backgroundImage: `radial-gradient(circle, rgba(0, 0, 0, 0.05) 1px, transparent 1px)`,
+                            backgroundSize: '24px 24px'
+                        }}
                     >
-                        {/* Left Side: Features & Support */}
-                        <div className="w-full md:w-[35%] bg-slate-50 dark:bg-zinc-900/50 p-10 flex flex-col border-r border-slate-100 dark:border-white/5">
-                            <div className="flex items-center gap-3 mb-8">
-                                <div className="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-500/20">
-                                    <Crown size={24} className="text-white" />
-                                </div>
-                                <div>
-                                    <h3 className="text-xl font-black tracking-tight dark:text-white">Kravy Premium</h3>
-                                    <p className="text-[10px] font-bold text-indigo-500 uppercase tracking-widest">Growth Engine</p>
-                                </div>
-                            </div>
-
-                            <div className="space-y-6 mb-10 flex-1">
-                                {[
-                                    { title: "Unlimited Billing", desc: "No limits on invoices or orders", icon: <CheckCircle2 size={16} /> },
-                                    { title: "Smart Inventory", desc: "Track stock & get low alerts", icon: <CheckCircle2 size={16} /> },
-                                    { title: "Advanced Reports", desc: "Sales, GST & Profit insights", icon: <CheckCircle2 size={16} /> },
-                                    { title: "24/7 Support", desc: "Priority assistance for you", icon: <CheckCircle2 size={16} /> },
-                                ].map((item, i) => (
-                                    <div key={i} className="flex gap-4">
-                                        <div className="mt-1 text-emerald-500">{item.icon}</div>
-                                        <div>
-                                            <h4 className="text-sm font-bold dark:text-white">{item.title}</h4>
-                                            <p className="text-xs text-slate-500 dark:text-zinc-400">{item.desc}</p>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-
-                            <div className="bg-white dark:bg-black/20 rounded-3xl p-6 border border-slate-100 dark:border-white/5">
-                                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Need Help?</p>
-                                <a href="tel:9289507882" className="text-xl font-black block mb-4 hover:text-indigo-500 transition-colors dark:text-white">9289507882</a>
-                                <button 
-                                    onClick={() => window.open('https://wa.me/919289507882', '_blank')}
-                                    className="w-full py-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2"
-                                >
-                                    <Phone size={14} fill="currentColor" /> WhatsApp
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Right Side: Plans */}
-                        <div className="flex-1 p-10 overflow-y-auto">
-                            <div className="flex items-center justify-between mb-8">
-                                <div>
-                                    <h2 className="text-3xl font-black tracking-tight dark:text-white">
-                                        {profile?.isFrozen ? "Subscription Required" : "Choose Your Plan"}
-                                    </h2>
-                                    <p className="text-sm text-slate-500 dark:text-zinc-400">
-                                        {profile?.isFrozen 
-                                            ? "Your trial or subscription has expired. Please choose a plan below to continue using Kravy POS."
-                                            : "Select a plan to activate instant premium access."
-                                        }
-                                    </p>
-                                </div>
-                                <div className="hidden sm:flex items-center gap-2 px-3 py-1 bg-emerald-500/10 rounded-full">
-                                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                    <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Active Discounts</span>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                                {plans.map((plan) => (
-                                    <button
-                                        key={plan.key}
-                                        onClick={() => handlePlanSelect(plan.key, plan.price)}
-                                        className={`group relative flex flex-col rounded-[2.5rem] p-6 border transition-all text-left hover:scale-[1.02] active:scale-95
-                                        ${plan.highlight 
-                                            ? "bg-indigo-600 text-white border-none shadow-xl shadow-indigo-500/30" 
-                                            : "bg-slate-50 dark:bg-zinc-900 border-slate-100 dark:border-white/5 hover:border-indigo-500/30"
-                                        }`}
-                                    >
-                                        {plan.highlight && (
-                                            <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-black text-white text-[8px] font-black uppercase tracking-widest px-3 py-1 rounded-full border border-white/10">Best Value</div>
-                                        )}
-                                        {plan.popular && (
-                                            <div className="absolute top-4 right-4 bg-amber-400 rounded-full p-1.5 text-amber-950">
-                                                <Zap size={14} fill="currentColor" />
-                                            </div>
-                                        )}
-
-                                        <p className={`text-[10px] font-black uppercase tracking-widest mb-2 ${plan.highlight ? 'text-indigo-200' : 'text-indigo-500'}`}>
-                                            {plan.name}
-                                        </p>
-                                        
-                                        <div className="flex items-baseline gap-2 mb-4">
-                                            <div className="text-3xl font-black">₹{plan.price}</div>
-                                            <div className={`text-xs line-through opacity-40`}>₹{plan.originalPrice}</div>
-                                        </div>
-
-                                        <ul className="space-y-2.5 mb-8 flex-1">
-                                            {plan.features.map((f, i) => (
-                                                <li key={i} className="flex items-start gap-2">
-                                                    <Check size={14} className={`mt-0.5 ${plan.highlight ? 'text-indigo-200' : 'text-emerald-500'}`} />
-                                                    <span className="text-[11px] font-bold leading-tight">{f}</span>
-                                                </li>
-                                            ))}
-                                        </ul>
-
-                                        <div className={`w-full py-4 rounded-2xl font-black text-[10px] uppercase tracking-[2px] flex items-center justify-center gap-2 shadow-lg transition-all
-                                        ${plan.highlight 
-                                            ? "bg-white text-indigo-900" 
-                                            : "bg-slate-900 dark:bg-white text-white dark:text-slate-900"
-                                        }`}>
-                                            Pay Now <ArrowRight size={14} />
-                                        </div>
-                                    </button>
-                                ))}
-                            </div>
-
-                            <div className="mt-8 p-8 bg-slate-900 dark:bg-zinc-900/50 rounded-[2.5rem] border border-slate-800 dark:border-white/5 shadow-2xl relative overflow-hidden group">
-                                <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 blur-3xl -mr-16 -mt-16 group-hover:bg-indigo-500/20 transition-all duration-700"></div>
-                                
-                                <div className="flex flex-col md:flex-row items-center justify-between gap-8 relative z-10">
-                                    <div className="flex items-center gap-6">
-                                        <div className="w-16 h-16 bg-white/10 dark:bg-white/5 backdrop-blur-xl rounded-3xl flex items-center justify-center border border-white/10 dark:border-white/5 shadow-inner group-hover:scale-110 transition-transform duration-500">
-                                            <Printer size={28} className="text-indigo-400" />
-                                        </div>
-                                        <div>
-                                            <div className="flex items-center gap-2 mb-1">
-                                                <p className="text-sm font-black text-white uppercase tracking-widest">Hardware Bundle</p>
-                                                <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 text-[8px] font-black rounded-full border border-emerald-500/20 uppercase tracking-tighter">Recommended</span>
-                                            </div>
-                                            <p className="text-xs text-indigo-200/60 font-medium">Add physical terminal for just ₹2,999</p>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex flex-wrap items-center justify-center md:justify-end gap-x-6 gap-y-2">
-                                        {[
-                                            { icon: <Check size={12} />, label: "Thermal Printer" },
-                                            { icon: <Check size={12} />, label: "IoT Gateway" },
-                                            { icon: <Check size={12} />, label: "1 Year Warranty" },
-                                            { icon: <Check size={12} />, label: "Free Setup" },
-                                        ].map((item, i) => (
-                                            <div key={i} className="flex items-center gap-2">
-                                                <div className="w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                                                    {item.icon}
-                                                </div>
-                                                <span className="text-[10px] font-bold text-white/70">{item.label}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-
-                                    <button 
-                                        onClick={() => window.open('https://wa.me/919289507882?text=I%20am%20interested%20in%20Hardware%20Pack', '_blank')}
-                                        className="px-8 py-3 bg-white dark:bg-white text-slate-900 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-100 transition-all hover:scale-105 active:scale-95 shadow-xl shadow-white/5"
-                                    >
-                                        Order Now
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Close Button */}
-                        {!profile?.isFrozen && (
-                            <button 
-                                onClick={() => setIsOpen(false)}
-                                className="absolute top-6 right-6 p-2 rounded-full hover:bg-slate-100 dark:hover:bg-white/5 text-slate-400 transition-colors"
+                        {/* Top Header Section */}
+                        <div className="pt-8 sm:pt-10 pb-2 px-6 sm:px-10 text-center relative shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => performLogout()}
+                                className="absolute top-5 left-5 sm:top-6 sm:left-6 px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-xs font-bold flex items-center gap-1.5 transition-all z-20 active:scale-95"
+                                title="Logout"
                             >
-                                <X size={20} />
+                                <LogOut size={14} />
+                                <span>Logout</span>
                             </button>
-                        )}
+                            {!isStrict && (
+                                <button
+                                    onClick={() => setIsOpen(false)}
+                                    className="absolute top-5 right-5 sm:top-6 sm:right-6 p-2 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/20 text-slate-500 dark:text-zinc-400 transition-all z-20 active:scale-95"
+                                    title="Close"
+                                >
+                                    <X size={18} />
+                                </button>
+                            )}
+
+                            <h1 className="text-2xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center justify-center flex-wrap gap-2">
+                                <span>Simple, transparent</span>
+                                <span className="bg-[#f05638] text-white px-3 py-0.5 rounded-lg inline-block transform -rotate-1 shadow-sm">pricing</span>
+                            </h1>
+                            <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-2.5 max-w-xl mx-auto font-medium">
+                                Choose the perfect plan for your restaurant. No hidden fees, no surprises.
+                            </p>
+
+                            {/* Token / Coupon Code Input Banner (15-Minute Expiry) */}
+                            <div className="mt-4 max-w-md mx-auto">
+                                {!appliedToken ? (
+                                    <div className="bg-white dark:bg-zinc-900/80 p-2 sm:p-2.5 rounded-2xl border border-slate-200/90 dark:border-white/10 shadow-sm flex items-center gap-2">
+                                        <div className="pl-2 text-slate-400">
+                                            <Crown size={16} className="text-[#f05638]" />
+                                        </div>
+                                        <input
+                                            type="text"
+                                            placeholder="Enter 15-min Discount Token e.g. KV-DISC..."
+                                            value={tokenInput}
+                                            onChange={(e) => {
+                                                setTokenInput(e.target.value);
+                                                setTokenError(null);
+                                            }}
+                                            className="flex-1 bg-transparent text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:normal-case outline-none"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={handleApplyToken}
+                                            disabled={tokenLoading || !tokenInput.trim()}
+                                            className="px-3.5 py-1.5 bg-[#f05638] hover:bg-[#de4b2e] disabled:opacity-50 text-white rounded-xl text-xs font-black shadow-sm transition-all shrink-0 flex items-center gap-1"
+                                        >
+                                            {tokenLoading ? "Checking..." : "Apply"}
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className="bg-emerald-500/10 border border-emerald-500/30 p-2.5 sm:p-3 rounded-2xl flex items-center justify-between text-xs text-emerald-700 dark:text-emerald-400">
+                                        <div className="flex items-center gap-2 text-left">
+                                            <CheckCircle2 size={16} className="shrink-0 text-emerald-500" />
+                                            <div>
+                                                <div className="font-black flex items-center gap-2">
+                                                    <span>{appliedToken.code}</span>
+                                                    <span className="text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded-md font-extrabold">
+                                                        ₹{appliedToken.discountAmount.toLocaleString()} OFF
+                                                    </span>
+                                                </div>
+                                                <div className="text-[10px] text-slate-500 dark:text-zinc-400 flex items-center gap-1 mt-0.5">
+                                                    <span>⏱️ Expires in:</span>
+                                                    <span className="font-mono font-bold text-rose-500">
+                                                        {Math.floor(appliedToken.remainingSeconds / 60)}:
+                                                        {String(appliedToken.remainingSeconds % 60).padStart(2, "0")}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={handleRemoveToken}
+                                            className="p-1 rounded-lg hover:bg-emerald-500/20 text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-white"
+                                            title="Remove Token"
+                                        >
+                                            <X size={15} />
+                                        </button>
+                                    </div>
+                                )}
+
+                                {tokenError && (
+                                    <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-1.5 text-center">
+                                        ⚠️ {tokenError}
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Middle: Scrollable Plans Grid */}
+                        <div className="flex-1 overflow-y-auto px-4 sm:px-6 md:px-8 pb-8 pt-2">
+                            <div className="grid grid-cols-1 md:grid-cols-3 max-w-[1260px] gap-5 sm:gap-6 mx-auto items-stretch pt-5">
+                                {visiblePlans.map((plan) => {
+                                    const isCardActive = hoveredPlan === plan.key;
+                                    const isPopular = plan.popular;
+                                    const isHighlight = plan.highlight;
+
+                                    return (
+                                        <div
+                                            key={plan.key}
+                                            onMouseEnter={() => setHoveredPlan(plan.key)}
+                                            onMouseLeave={() => setHoveredPlan(null)}
+                                            onTouchStart={() => setHoveredPlan(plan.key)}
+                                            onClick={() => setHoveredPlan(plan.key)}
+                                            className={`relative flex flex-col rounded-[2rem] bg-white dark:bg-zinc-900/90 transition-all duration-300 text-left cursor-pointer
+                                            ${isCardActive
+                                                    ? "border-2 border-[#f05638] shadow-[0_20px_50px_-15px_rgba(240,86,56,0.25)] lg:-translate-y-2 ring-1 ring-[#f05638]/30"
+                                                    : "border border-slate-200/90 dark:border-white/10 shadow-sm hover:border-slate-300"
+                                                }`}
+                                        >
+                                            {/* Badges */}
+                                            {isPopular && (
+                                                <div className={`absolute -top-3.5 left-1/2 -translate-x-1/2 text-white text-[9px] font-black uppercase tracking-widest px-4 py-1 rounded-full shadow-md transition-colors duration-300
+                                                    ${isCardActive ? "bg-[#f05638]" : "bg-slate-700 dark:bg-zinc-700"}`}>
+                                                    Most Popular
+                                                </div>
+                                            )}
+                                            {isHighlight && (
+                                                <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[9px] font-black uppercase tracking-widest px-4 py-1 rounded-full border border-white/10 shadow-md">
+                                                    Best Value
+                                                </div>
+                                            )}
+
+                                            <div className="p-5 sm:p-6 flex flex-col flex-1">
+                                                {/* Header */}
+                                                <div className="mb-4">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
+                                                            {plan.name}
+                                                        </h3>
+                                                        <span className="text-[10px] font-black text-rose-600 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 px-2.5 py-1 rounded-full tracking-wide">
+                                                            {plan.discountPercent}
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 min-h-[32px] leading-relaxed">
+                                                        {plan.description}
+                                                    </p>
+                                                </div>
+
+                                                {/* Price block */}
+                                                <div className="mb-5 pb-4 border-b border-slate-100 dark:border-white/5">
+                                                    {(() => {
+                                                        const numericPlanPrice = Number(plan.price.replace(/,/g, ''));
+                                                        const isPlanDiscounted = appliedToken && appliedToken.originalPrice === numericPlanPrice;
+                                                        return (
+                                                            <>
+                                                                <div className="flex items-baseline gap-2 flex-wrap">
+                                                                    {isPlanDiscounted ? (
+                                                                        <>
+                                                                            <span className="text-3xl sm:text-4xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
+                                                                                {sym}{appliedToken.agreedPrice.toLocaleString()}
+                                                                            </span>
+                                                                            <span className="text-sm line-through text-slate-400 font-bold">
+                                                                                {sym}{plan.price}
+                                                                            </span>
+                                                                        </>
+                                                                    ) : (
+                                                                        <span className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
+                                                                            {sym}{plan.price}
+                                                                        </span>
+                                                                    )}
+                                                                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 px-2 py-0.5 rounded-md uppercase tracking-wider">
+                                                                        {plan.durationLabel}
+                                                                    </span>
+                                                                </div>
+                                                                <div className="flex items-center gap-2 mt-2 flex-wrap">
+                                                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Before Discount</span>
+                                                                    <span className="text-xs text-slate-400 line-through font-semibold">
+                                                                        {sym}{plan.originalPrice}
+                                                                    </span>
+                                                                    {isPlanDiscounted && (
+                                                                        <span className="text-[10px] font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-500/20 px-2 py-0.5 rounded-md">
+                                                                            ₹{appliedToken.discountAmount.toLocaleString()} TOKEN OFF
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            </>
+                                                        );
+                                                    })()}
+                                                </div>
+
+                                                {/* Features list */}
+                                                <div className="mb-6 flex-1">
+                                                    <div className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-2.5">
+                                                        Included Features
+                                                    </div>
+                                                    <ul className="space-y-2.5 divide-y divide-slate-100 dark:divide-white/5">
+                                                        {plan.features.map((item, i) => {
+                                                            const isAvailable = item.value !== "-";
+                                                            const isYes = item.value.toLowerCase() === "yes";
+
+                                                            return (
+                                                                <li key={i} className={`flex items-center justify-between gap-2 text-xs pt-2 ${!isAvailable ? "opacity-40" : ""}`}>
+                                                                    <span className="text-slate-700 dark:text-zinc-300 font-medium">
+                                                                        {item.label}
+                                                                    </span>
+                                                                    <div className="shrink-0 text-right">
+                                                                        {isYes ? (
+                                                                            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
+                                                                                <Check size={13} strokeWidth={3} />
+                                                                            </span>
+                                                                        ) : isAvailable ? (
+                                                                            <span className="inline-block text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-white">
+                                                                                {item.value}
+                                                                            </span>
+                                                                        ) : (
+                                                                            <span className="inline-flex items-center justify-center w-5 h-5 text-slate-300 dark:text-zinc-600">
+                                                                                <Minus size={14} strokeWidth={2.5} />
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                </li>
+                                                            );
+                                                        })}
+                                                    </ul>
+                                                </div>
+
+                                                {/* Action Button */}
+                                                {(() => {
+                                                    const numericPlanPrice = Number(plan.price.replace(/,/g, ''));
+                                                    const isPlanDiscounted = appliedToken && appliedToken.originalPrice === numericPlanPrice;
+                                                    const displayPrice = isPlanDiscounted ? appliedToken.agreedPrice.toLocaleString() : plan.price;
+                                                    return (
+                                                        <button
+                                                            disabled={loadingPlan !== null}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handlePlanSelect(plan.key, plan.price);
+                                                            }}
+                                                            className={`w-full py-3.5 px-4 rounded-xl font-bold text-xs tracking-wider transition-all duration-200 active:scale-95 flex items-center justify-center gap-2 shadow-sm
+                                                            ${loadingPlan === plan.key ? "opacity-75 cursor-wait" : ""}
+                                                            ${isPlanDiscounted
+                                                                    ? "bg-emerald-600 text-white hover:bg-emerald-700 shadow-emerald-600/30"
+                                                                    : isCardActive
+                                                                        ? "bg-[#f05638] text-white hover:bg-[#de4b2e] shadow-[#f05638]/20"
+                                                                        : "bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/20 text-slate-900 dark:text-white"
+                                                                }`}
+                                                        >
+                                                            {loadingPlan === plan.key ? (
+                                                                <>
+                                                                    <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                                                                    Processing...
+                                                                </>
+                                                            ) : isPlanDiscounted ? (
+                                                                <>Pay Discounted • {sym}{displayPrice}</>
+                                                            ) : (
+                                                                <>Get Started • {sym}{plan.price}</>
+                                                            )}
+                                                        </button>
+                                                    );
+                                                })()}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
                     </motion.div>
                 </div>
             )}

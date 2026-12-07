@@ -289,8 +289,8 @@ export default function JewelleryEstimatePage() {
   };
 
   return (
-    <div className="p-4 md:p-6 pb-24 md:pb-8 max-w-7xl mx-auto space-y-5 print:p-0 print:pb-0 print:max-w-none print:space-y-0">
-      <div className="space-y-5 print:hidden">
+    <div id="jewellery-page-root" className="p-0 md:p-6 pb-24 md:pb-8 w-full md:max-w-7xl mx-auto space-y-3 md:space-y-5 print:p-0 print:pb-0 print:max-w-none print:space-y-0">
+      <div className="space-y-3 md:space-y-5 print:hidden">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="pl-12 md:pl-0">
           <h1 className="text-xl md:text-2xl font-black text-slate-900">Jewellery Rough Estimate</h1>
