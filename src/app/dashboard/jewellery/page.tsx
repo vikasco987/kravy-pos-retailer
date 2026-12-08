@@ -10,6 +10,7 @@ import {
   getConnectedPrinterName,
 } from "@/lib/web-bluetooth";
 import { printJewelleryBluetooth } from "@/lib/jewellery/bluetooth-print";
+import { loadJewelleryTaxSettings, calculateJewelleryGst } from "@/lib/jewellery/tax-settings";
 import { toast } from "sonner";
 import { generateJewelleryA4Pdf } from "@/lib/jewellery/pdf-generator";
 import {
@@ -50,6 +51,11 @@ export default function JewelleryEstimatePage() {
   const [showRatesModal, setShowRatesModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showPrintSuccessModal, setShowPrintSuccessModal] = useState(false);
+  const [taxSettings, setTaxSettings] = useState(() => loadJewelleryTaxSettings());
+
+  useEffect(() => {
+    setTaxSettings(loadJewelleryTaxSettings());
+  }, []);
   const [barcodeInput, setBarcodeInput] = useState("");
   const [btConnected, setBtConnected] = useState(false);
   const [btPrinterName, setBtPrinterName] = useState<string | null>(null);
@@ -1125,6 +1131,21 @@ export default function JewelleryEstimatePage() {
             <div className="text-xs text-slate-400 pt-2">
               Optional Valuation at Current Bhav: <strong className="text-white">₹{summary.optionalTotalValuationInRupees.toFixed(2)}</strong>
             </div>
+            {taxSettings.gstEnabled && (() => {
+              const gst = calculateJewelleryGst(summary.bakiCash, taxSettings.defaultGstPercent, taxSettings.gstMode);
+              return (
+                <div className="mt-2 p-2.5 rounded-xl bg-white/10 text-xs space-y-1">
+                  <div className="flex justify-between text-slate-300">
+                    <span>{taxSettings.gstMode === "IGST" ? `IGST (${gst.igstPercent}%)` : `CGST (${gst.cgstPercent}%) + SGST (${gst.sgstPercent}%)`}</span>
+                    <strong className="text-amber-300">+₹{gst.totalGst.toFixed(2)}</strong>
+                  </div>
+                  <div className="flex justify-between font-black text-white border-t border-white/10 pt-1">
+                    <span>Grand Total (with GST)</span>
+                    <span className="text-emerald-300">₹{gst.grandTotal.toFixed(2)}</span>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           <button

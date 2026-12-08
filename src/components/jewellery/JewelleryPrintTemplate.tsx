@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { loadJewelleryTaxSettings, calculateJewelleryGst } from "@/lib/jewellery/tax-settings";
 
 interface JewelleryPrintProps {
   shopName: string;
@@ -80,6 +81,11 @@ export default function JewelleryPrintTemplate({
   const dt = estimate.createdAt ? new Date(estimate.createdAt) : new Date();
   const dateStr = dt.toLocaleDateString("en-IN");
   const timeStr = dt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+
+  const taxSettings = typeof window !== "undefined" ? loadJewelleryTaxSettings() : null;
+  const gstInfo = taxSettings?.gstEnabled
+    ? calculateJewelleryGst(estimate.bakiCash, taxSettings.defaultGstPercent, taxSettings.gstMode)
+    : null;
 
   return (
     <div
@@ -251,6 +257,36 @@ export default function JewelleryPrintTemplate({
           <span>Total Labour / Making:</span>
           <strong>₹{estimate.totalLabour.toFixed(2)}</strong>
         </div>
+        {taxSettings?.gstEnabled && gstInfo && (
+          <div className="border-t border-dashed border-slate-300 pt-1 space-y-0.5 text-[10px]">
+            <div className="flex justify-between text-slate-600">
+              <span>HSN Code: <strong>{taxSettings.defaultHsnCode || "7113"}</strong></span>
+              <span>
+                {taxSettings.gstMode === "IGST"
+                  ? `IGST (${gstInfo.igstPercent}%): ₹${gstInfo.igstAmount.toFixed(2)}`
+                  : `CGST (${gstInfo.cgstPercent}%): ₹${gstInfo.cgstAmount.toFixed(2)} | SGST (${gstInfo.sgstPercent}%): ₹${gstInfo.sgstAmount.toFixed(2)}`}
+              </span>
+            </div>
+            <div className="flex justify-between font-black text-slate-900">
+              <span>Grand Total (Incl. GST):</span>
+              <span>₹{gstInfo.grandTotal.toFixed(2)}</span>
+            </div>
+            {(taxSettings.bankName || taxSettings.accountNumber || taxSettings.upiId) && (
+              <div className="pt-1 border-t border-dashed border-slate-300 text-[9px] text-slate-600">
+                <strong>Bank Details:</strong>{" "}
+                {[
+                  taxSettings.bankName,
+                  taxSettings.accountNumber ? `A/C: ${taxSettings.accountNumber}` : "",
+                  taxSettings.ifscCode ? `IFSC: ${taxSettings.ifscCode}` : "",
+                  taxSettings.branchName,
+                  taxSettings.upiId ? `UPI: ${taxSettings.upiId}` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" • ")}
+              </div>
+            )}
+          </div>
+        )}
         {(estimate.totalExchangeValue ?? 0) > 0 && (
           <div className="flex justify-between text-emerald-700 font-bold">
             <span>Old Gold/Silver Exchange Credit:</span>
