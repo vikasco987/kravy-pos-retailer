@@ -20,6 +20,7 @@ export default function JewellerySelectPage() {
   const [newCustPhone, setNewCustPhone] = useState("");
   const [creatingCust, setCreatingCust] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedQtyMap, setSelectedQtyMap] = useState<Record<string, number>>({});
 
   useEffect(() => {
     fetch("/api/jewellery/items")
@@ -56,9 +57,35 @@ export default function JewellerySelectPage() {
   }, [items]);
 
   const toggleItem = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setSelectedIds((prev) => {
+      if (prev.includes(id)) {
+        setSelectedQtyMap((q) => {
+          const next = { ...q };
+          delete next[id];
+          return next;
+        });
+        return prev.filter((x) => x !== id);
+      } else {
+        setSelectedQtyMap((q) => ({ ...q, [id]: 1 }));
+        return [...prev, id];
+      }
+    });
+  };
+
+  const changeQty = (id: string, delta: number) => {
+    const cur = selectedQtyMap[id] || 0;
+    const next = cur + delta;
+    if (next <= 0) {
+      setSelectedIds((prev) => prev.filter((x) => x !== id));
+      setSelectedQtyMap((q) => {
+        const copy = { ...q };
+        delete copy[id];
+        return copy;
+      });
+    } else {
+      if (!selectedIds.includes(id)) setSelectedIds((prev) => [...prev, id]);
+      setSelectedQtyMap((q) => ({ ...q, [id]: next }));
+    }
   };
 
   const filteredItems = useMemo(() => {
@@ -73,8 +100,16 @@ export default function JewellerySelectPage() {
   }, [items, search, metalFilter, activeCategory]);
 
   const selectedItems = useMemo(
-    () => items.filter((it) => selectedIds.includes(it.id)),
-    [items, selectedIds]
+    () =>
+      items
+        .filter((it) => selectedIds.includes(it.id))
+        .map((it) => ({ ...it, quantity: selectedQtyMap[it.id] || 1 })),
+    [items, selectedIds, selectedQtyMap]
+  );
+
+  const totalSelectedQty = useMemo(
+    () => selectedItems.reduce((s, it) => s + (it.quantity || 1), 0),
+    [selectedItems]
   );
 
   const handleNext = () => {
@@ -87,10 +122,10 @@ export default function JewellerySelectPage() {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-64px)] bg-slate-50">
+    <div data-jewellery-page="true" className="flex flex-col h-[calc(100vh-64px)] bg-slate-50">
       {/* Top Bar: Search + Metal Filter */}
-      <div className="bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center gap-3 shrink-0">
-        <div className="flex items-center gap-2 font-black text-slate-900 text-base mr-2">
+      <div className="bg-white border-b border-slate-200 px-3 md:px-4 py-3 flex flex-wrap items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 font-black text-slate-900 text-base mr-2 pl-12 md:pl-0">
           <Gem className="text-amber-500" size={20} />
           <span>Select Jewellery Items</span>
         </div>
@@ -213,7 +248,9 @@ export default function JewellerySelectPage() {
                       >
                         {isSelected && <Check size={12} strokeWidth={3} />}
                       </div>
+
                     </div>
+
 
                     {/* Top Image Container (object-contain) */}
                     <div className="w-full h-24 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center overflow-hidden">
@@ -229,12 +266,40 @@ export default function JewellerySelectPage() {
                       )}
                     </div>
 
+
                     <div className="min-w-0">
                       <div className="font-black text-sm text-slate-900 line-clamp-2">{it.itemName}</div>
                       <div className="text-[10px] text-slate-400 font-semibold mt-0.5">
                         {it.category || "Other Items"}
                       </div>
+
                     </div>
+
+
+                    {isSelected && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="mt-2 flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-2 py-1"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => changeQty(it.id, -1)}
+                          className="w-7 h-7 rounded-lg bg-white border border-amber-200 font-black text-sm flex items-center justify-center hover:bg-amber-100"
+                        >
+                          -
+                        </button>
+                        <span className="text-xs font-black text-amber-900">
+                          Qty: {selectedQtyMap[it.id] || 1}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => changeQty(it.id, 1)}
+                          className="w-7 h-7 rounded-lg bg-white border border-amber-200 font-black text-sm flex items-center justify-center hover:bg-amber-100"
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
 
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] font-mono text-slate-600">
                       <span>Tunch: <strong>{Number(it.defaultTunch).toFixed(1)}%</strong></span>
@@ -248,6 +313,7 @@ export default function JewellerySelectPage() {
                         </strong>
                       </span>
                     </div>
+
                   </button>
                 );
               })}
@@ -264,7 +330,7 @@ export default function JewellerySelectPage() {
           </div>
           <div className="min-w-0">
             <div className="text-xs font-black text-slate-900 whitespace-nowrap">
-              {selectedItems.length} {selectedItems.length === 1 ? "Item" : "Items"}
+              {selectedItems.length} {selectedItems.length === 1 ? "Item" : "Items"} ({totalSelectedQty} Qty)
             </div>
             <div className="text-[11px] text-slate-500 truncate max-w-md">
               {selectedItems.map((i) => i.itemName).join(", ") || "Tap items above to select"}
@@ -351,6 +417,7 @@ export default function JewellerySelectPage() {
                       <div className="text-xs font-bold text-slate-900">{p.name}</div>
                       <div className="text-[11px] text-slate-500">{p.phone || "No phone"}</div>
                     </div>
+
                     <span className="text-[11px] font-bold text-indigo-600">Select</span>
                   </button>
                 ))}

@@ -1,0 +1,441 @@
+"use client";
+
+import React, { useEffect, useState, useMemo } from "react";
+import { Package, AlertTriangle, Search, Plus, Minus, Printer, RefreshCw, Settings, Save } from "lucide-react";
+import { toast } from "sonner";
+
+const CODE39_MAP: Record<string, string> = {
+  "0": "nnnwwnwnn", "1": "wnnwnnnnw", "2": "nnwwnnnnw", "3": "wnwwnnnnn",
+  "4": "nnnwwnnnw", "5": "wnnwwnnnn", "6": "nnwwwnnnn", "7": "nnnwnnwnw",
+  "8": "wnnwnnwnn", "9": "nnwwnnwnn", "A": "wnnnnwnnw", "B": "nnwnnwnnw",
+  "C": "wnwnnwnnn", "D": "nnnnwwnnw", "E": "wnnnwwnnn", "F": "nnwnwwnnn",
+  "G": "nnnnnwwnw", "H": "wnnnnwwnn", "I": "nnwnnwwnn", "J": "nnnnwwwnn",
+  "K": "wnnnnnnww", "L": "nnwnnnnww", "M": "wnwnnnnwn", "N": "nnnnwnnww",
+  "O": "wnnnwnnwn", "P": "nnwnwnnwn", "Q": "nnnnnnwww", "R": "wnnnnnwwn",
+  "S": "nnwnnnwwn", "T": "nnnnwnwwn", "U": "wwnnnnnnw", "V": "nwwnnnnnw",
+  "W": "wwwnnnnnn", "X": "nwnnwnnnw", "Y": "wwnnwnnnn", "Z": "nwwnwnnnn",
+  "-": "nwnnnnwnw", ".": "wwnnnnwnn", " ": "nwwnnnwnn", "*": "nwnnwnwnn",
+  "$": "nwnwnwnnn", "/": "nwnwnnnwn", "+": "nwnnnwnwn", "%": "nnnwnwnwn",
+};
+
+function BarcodeSvg({ value }: { value: string }) {
+  const clean = `*${value.toUpperCase().replace(/[^0-9A-Z\-. $/+%]/g, "")}*`;
+  const bars: { x: number; w: number }[] = [];
+  let x = 0;
+  for (const ch of clean) {
+    const pattern = CODE39_MAP[ch] || CODE39_MAP["-"];
+    for (let i = 0; i < pattern.length; i++) {
+      const w = pattern[i] === "w" ? 3 : 1;
+      if (i % 2 === 0) bars.push({ x, w });
+      x += w;
+    }
+    x += 1; // inter-character gap
+  }
+  return (
+    <svg viewBox={`0 0 ${x} 36`} className="w-full h-9 mx-auto" preserveAspectRatio="none">
+      {bars.map((b, i) => (
+        <rect key={i} x={b.x} y={0} width={b.w} height={36} fill="#000" />
+      ))}
+    </svg>
+  );
+}
+
+export default function JewelleryInventoryPage() {
+  const [items, setItems] = useState<any[]>([]);
+  const [savedStocks, setSavedStocks] = useState<Record<string, number>>({});
+  const [draftStocks, setDraftStocks] = useState<Record<string, number>>({});
+  const [savingIds, setSavingIds] = useState<Record<string, boolean>>({});
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<"ALL" | "LOW" | "OUT" | "IN">("ALL");
+  const [showLowStockWarning, setShowLowStockWarning] = useState(true);
+  const [allowZeroStockBilling, setAllowZeroStockBilling] = useState(true);
+  const [labelItem, setLabelItem] = useState<any | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("kravy_jewellery_inventory_settings");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed.showLowStockWarning === "boolean") setShowLowStockWarning(parsed.showLowStockWarning);
+        if (typeof parsed.allowZeroStockBilling === "boolean") setAllowZeroStockBilling(parsed.allowZeroStockBilling);
+      }
+    } catch {}
+    loadItems();
+  }, []);
+
+  const saveSettings = (nextWarn: boolean, nextZero: boolean) => {
+    setShowLowStockWarning(nextWarn);
+    setAllowZeroStockBilling(nextZero);
+    try {
+      localStorage.setItem(
+        "kravy_jewellery_inventory_settings",
+        JSON.stringify({ showLowStockWarning: nextWarn, allowZeroStockBilling: nextZero })
+      );
+      toast.success("Inventory settings saved");
+    } catch {}
+  };
+
+  const loadItems = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/jewellery/items");
+      const data = await res.json();
+      const list = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
+      setItems(list);
+      const map: Record<string, number> = {};
+      for (const it of list) map[it.id] = Number(it.stockQty || 0);
+      setSavedStocks(map);
+      setDraftStocks(map);
+    } catch {
+      toast.error("Failed to load jewellery inventory");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const setDraftQty = (id: string, nextQty: number) => {
+    const qty = Math.max(0, Math.floor(Number.isNaN(nextQty) ? 0 : nextQty));
+    setDraftStocks((prev) => ({ ...prev, [id]: qty }));
+  };
+
+  const dirtyIds = useMemo(
+    () =>
+      items
+        .map((it) => it.id)
+        .filter((id) => (draftStocks[id] ?? 0) !== (savedStocks[id] ?? 0)),
+    [items, draftStocks, savedStocks]
+  );
+
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (dirtyIds.length > 0) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [dirtyIds.length]);
+
+  const saveSingleStock = async (id: string) => {
+    const qty = Math.max(0, Math.floor(draftStocks[id] ?? 0));
+    setSavingIds((prev) => ({ ...prev, [id]: true }));
+    try {
+      const res = await fetch(`/api/jewellery/items/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stockQty: qty }),
+      });
+      if (!res.ok) throw new Error("Failed to save stock");
+      setSavedStocks((prev) => ({ ...prev, [id]: qty }));
+      setItems((prev) => prev.map((it) => (it.id === id ? { ...it, stockQty: qty } : it)));
+      toast.success("Stock saved");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save stock");
+    } finally {
+      setSavingIds((prev) => ({ ...prev, [id]: false }));
+    }
+  };
+
+  const saveAllChanges = async () => {
+    if (dirtyIds.length === 0) return;
+    setBulkSaving(true);
+    try {
+      const updates = dirtyIds.map((id) => ({
+        id,
+        stockQty: Math.max(0, Math.floor(draftStocks[id] ?? 0)),
+      }));
+      const res = await fetch("/api/jewellery/items/bulk-stock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ updates }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Bulk save failed");
+
+      const okMap: Record<string, number> = {};
+      for (const r of data.results || []) {
+        if (r.ok) okMap[r.id] = r.stockQty;
+      }
+      setSavedStocks((prev) => ({ ...prev, ...okMap }));
+      setItems((prev) =>
+        prev.map((it) => (okMap[it.id] !== undefined ? { ...it, stockQty: okMap[it.id] } : it))
+      );
+
+      if (data.failed > 0) {
+        toast.error(`${data.succeeded} saved, ${data.failed} failed`);
+      } else {
+        toast.success(`${data.succeeded} item(s) updated successfully`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Bulk save failed");
+    } finally {
+      setBulkSaving(false);
+    }
+  };
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items
+      .filter((it) => {
+        const qty = Number(it.stockQty || 0);
+        const thresh = Number(it.lowStockThreshold ?? 5);
+        if (filter === "OUT") return qty <= 0;
+        if (filter === "LOW") return qty > 0 && qty <= thresh;
+        if (filter === "IN") return qty > thresh;
+        return true;
+      })
+      .filter((it) =>
+        !q
+          ? true
+          : (it.itemName || "").toLowerCase().includes(q) ||
+            (it.barcode || "").toLowerCase().includes(q) ||
+            (it.sku || "").toLowerCase().includes(q)
+      );
+  }, [items, search, filter]);
+
+  const stats = useMemo(() => {
+    let low = 0;
+    let out = 0;
+    let totalUnits = 0;
+    for (const it of items) {
+      const qty = Number(it.stockQty || 0);
+      const thresh = Number(it.lowStockThreshold ?? 5);
+      totalUnits += qty;
+      if (qty <= 0) out++;
+      else if (qty <= thresh) low++;
+    }
+    return { total: items.length, low, out, totalUnits };
+  }, [items]);
+
+  const handlePrintLabel = (it: any) => {
+    setLabelItem(it);
+    setTimeout(() => window.print(), 100);
+  };
+
+  return (
+    <div data-jewellery-page="true" className="w-full min-w-0 p-0 md:p-6 pb-24 md:pb-8 space-y-4">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
+        <div className="pl-12 md:pl-0">
+          <h1 className="text-xl md:text-2xl font-black text-slate-900 flex items-center gap-2">
+            <Package size={20} className="text-amber-600" />
+            Jewellery Inventory &amp; Stock
+          </h1>
+          <p className="text-xs text-slate-500">
+            Manage Jewellery stock quantities, low-stock alerts &amp; barcode labels
+          </p>
+        </div>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {dirtyIds.length > 0 && (
+            <button
+              type="button"
+              disabled={bulkSaving}
+              onClick={saveAllChanges}
+              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 shadow-sm disabled:opacity-60"
+            >
+              <Save size={14} />
+              {bulkSaving ? "Saving..." : `Save All Changes (${dirtyIds.length})`}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={loadItems}
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:bg-slate-50 flex items-center gap-1.5"
+          >
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
+          </button>
+        </div>
+      </div>
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 print:hidden">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4">
+          <div className="text-[11px] font-bold uppercase text-slate-500">Total Items</div>
+          <div className="text-xl font-black text-slate-900 mt-1">{stats.total}</div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4">
+          <div className="text-[11px] font-bold uppercase text-slate-500">Total Stock Units</div>
+          <div className="text-xl font-black text-indigo-600 mt-1">{stats.totalUnits}</div>
+        </div>
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
+          <div className="text-[11px] font-bold uppercase text-amber-800">Low Stock</div>
+          <div className="text-xl font-black text-amber-700 mt-1">{stats.low}</div>
+        </div>
+        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4">
+          <div className="text-[11px] font-bold uppercase text-rose-700">Out of Stock</div>
+          <div className="text-xl font-black text-rose-700 mt-1">{stats.out}</div>
+        </div>
+      </div>
+
+      {/* Low Stock Settings */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
+        <div className="flex items-center gap-2 text-xs font-black text-slate-800">
+          <Settings size={15} className="text-slate-500" /> Inventory &amp; Low Stock Settings
+        </div>
+        <div className="flex flex-wrap items-center gap-4 text-xs font-bold text-slate-700">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showLowStockWarning}
+              onChange={(e) => saveSettings(e.target.checked, allowZeroStockBilling)}
+              className="rounded"
+            />
+            Show Low Stock Warning
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={allowZeroStockBilling}
+              onChange={(e) => saveSettings(showLowStockWarning, e.target.checked)}
+              className="rounded"
+            />
+            Allow Billing on Zero Stock
+          </label>
+        </div>
+      </div>
+
+      {/* Search & Filter */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 print:hidden">
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="relative flex-1">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search item name, barcode, SKU..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full h-10 pl-8 pr-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div className="flex gap-1.5 flex-wrap">
+            {(["ALL", "LOW", "OUT", "IN"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setFilter(f)}
+                className={`px-3 py-2 rounded-xl text-xs font-bold ${
+                  filter === f ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"
+                }`}
+              >
+                {f === "ALL" ? "All" : f === "LOW" ? "Low Stock" : f === "OUT" ? "Out of Stock" : "In Stock"}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Items List */}
+        <div className="space-y-2">
+          {filtered.map((it) => {
+            const qty = draftStocks[it.id] ?? Number(it.stockQty || 0);
+            const isDirty = (draftStocks[it.id] ?? 0) !== (savedStocks[it.id] ?? 0);
+            const isSavingItem = Boolean(savingIds[it.id]);
+            const thresh = Number(it.lowStockThreshold ?? 5);
+            const isOut = qty <= 0;
+            const isLow = qty > 0 && qty <= thresh;
+
+            return (
+              <div
+                key={it.id}
+                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border ${
+                  isDirty ? "border-amber-300 bg-amber-50/40" : "border-slate-100 bg-slate-50/60"
+                }`}
+              >
+                <div>
+                  <div className="font-black text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                    {it.itemName}
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">
+                      {it.metalType}
+                    </span>
+                    {isDirty && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 font-bold">
+                        Unsaved
+                      </span>
+                    )}
+                    {showLowStockWarning && isOut && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold flex items-center gap-1">
+                        <AlertTriangle size={10} /> Out of Stock
+                      </span>
+                    )}
+                    {showLowStockWarning && isLow && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold flex items-center gap-1">
+                        <AlertTriangle size={10} /> Low Stock
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
+                    {it.barcode ? `Barcode: ${it.barcode}` : "No Barcode"} {it.sku ? `• SKU: ${it.sku}` : ""} • Tunch: {it.defaultTunch}%
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1">
+                    <button
+                      type="button"
+                      onClick={() => setDraftQty(it.id, qty - 1)}
+                      className="w-7 h-7 rounded-lg hover:bg-slate-100 flex items-center justify-center"
+                    >
+                      <Minus size={13} />
+                    </button>
+                    <input
+                      type="number"
+                      min="0"
+                      value={qty}
+                      onChange={(e) => setDraftQty(it.id, Number(e.target.value) || 0)}
+                      className="w-12 text-center text-xs font-black focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setDraftQty(it.id, qty + 1)}
+                      className="w-7 h-7 rounded-lg hover:bg-slate-100 flex items-center justify-center"
+                    >
+                      <Plus size={13} />
+                    </button>
+                  </div>
+
+                  {isDirty && (
+                    <button
+                      type="button"
+                      disabled={isSavingItem}
+                      onClick={() => saveSingleStock(it.id)}
+                      className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"
+                    >
+                      <Save size={13} /> {isSavingItem ? "Saving..." : "Save"}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => handlePrintLabel(it)}
+                    className="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 flex items-center gap-1.5 shrink-0"
+                  >
+                    <Printer size={13} /> Print Label
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Printable Barcode Label (50mm x 25mm) */}
+      {labelItem && (
+        <>
+          <style>{`@media print { @page { size: 50mm 25mm; margin: 0; } html, body { margin: 0 !important; padding: 0 !important; } }`}</style>
+          <div className="hidden print:flex flex-col items-center justify-center w-[50mm] h-[25mm] px-2.5 py-1 box-border text-center font-mono bg-white overflow-hidden">
+            <div className="text-[10px] font-black leading-tight truncate w-full">{labelItem.itemName}</div>
+            <div className="text-[8px] leading-tight mb-0.5">
+              {labelItem.metalType} • Tunch {labelItem.defaultTunch}%
+            </div>
+            <BarcodeSvg value={labelItem.barcode || labelItem.sku || labelItem.id.slice(-6)} />
+            <div className="text-[9px] font-bold tracking-wider leading-tight mt-0.5">
+              {labelItem.barcode || labelItem.sku || labelItem.id.slice(-6)}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

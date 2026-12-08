@@ -124,46 +124,50 @@ export default function JewelleryPrintTemplate({
       {paperSize === "58mm" || paperSize === "80mm" ? (
         <div className="border-y border-black py-1 mb-2 space-y-1.5 text-[10px]">
           {estimate.items.map((it, i) => (
-            <div key={i} className="border-b border-dashed border-slate-300 pb-1 last:border-0 last:pb-0">
-              <div className="flex justify-between font-bold">
-                <span>
-                  {i + 1}. {it.itemName} ({it.metalType[0]})
+            <div key={i} className="border-b border-dashed border-slate-300 pb-1.5 last:border-0 last:pb-0 space-y-0.5">
+              <div className="flex justify-between items-baseline gap-2 font-bold">
+                <span className="truncate">
+                  {i + 1}. {it.itemName?.trim() || "Unnamed Item"} ({it.metalType[0]}) {(it as any).quantity > 1 ? `× ${(it as any).quantity}` : ""}
                 </span>
-                <span>₹{(it.labourAmount || 0).toFixed(2)}</span>
+                <span className="shrink-0">₹{(it.labourAmount || 0).toFixed(2)}</span>
+              </div>
+              <div className="flex flex-wrap justify-between gap-x-2 text-[9px] text-slate-700">
+                <span>Gross Wt.: {it.grossWeight.toFixed(3)}g</span>
+                <span>Less Wt.: {it.lessWeight.toFixed(3)}g</span>
+                <span>Net Wt.: {it.netWeight.toFixed(3)}g</span>
               </div>
               <div className="flex justify-between text-[9px] text-slate-700">
-                <span>G:{it.grossWeight.toFixed(3)} L:{it.lessWeight.toFixed(3)} N:{it.netWeight.toFixed(3)}</span>
-                <span>T:{it.tunch}% F:{it.fineWeight.toFixed(3)}g</span>
+                <span>Tunch: {it.tunch}%</span>
+                <span className="font-semibold text-black">Fine Wt.: {it.fineWeight.toFixed(3)}g</span>
               </div>
-              {((it.labCharge || 0) > 0 || (it.customAmount || 0) > 0) && (
-                <div className="flex justify-between text-[9px] text-slate-700">
-                  <span>Lab: ₹{(it.labCharge || 0).toFixed(0)}</span>
-                  <span>Amt: ₹{(it.customAmount || 0).toFixed(0)}</span>
-                </div>
-              )}
+              <div className="flex flex-wrap justify-between gap-x-2 text-[9px] text-slate-700">
+                <span>Labour Amt.: ₹{(it.labourAmount || 0).toFixed(0)}</span>
+                <span>Labour Rate: ₹{(it.labCharge || 0).toFixed(0)}</span>
+                <span>Item Amt.: ₹{(it.customAmount || 0).toFixed(0)}</span>
+              </div>
             </div>
           ))}
         </div>
       ) : (
         <table className="w-full table-fixed border-collapse text-[8.5px] sm:text-[9.5px] mb-2">
           <thead>
-            <tr className="border-y border-black bg-slate-50 font-bold">
-              <th className="py-1 px-0.5 text-left w-[24%]">Item</th>
-              <th className="py-1 px-0.5 text-right w-[11%]">Gross</th>
-              <th className="py-1 px-0.5 text-right w-[9%]">Less</th>
-              <th className="py-1 px-0.5 text-right w-[11%]">Net</th>
-              <th className="py-1 px-0.5 text-right w-[9%]">Tunch</th>
-              <th className="py-1 px-0.5 text-right w-[11%]">Fine</th>
-              <th className="py-1 px-0.5 text-right w-[9%]">Labour</th>
-              <th className="py-1 px-0.5 text-right w-[8%]">Lab.</th>
-              <th className="py-1 px-0.5 text-right w-[8%]">Amt</th>
+            <tr className="border-y border-black bg-slate-50 font-bold leading-tight">
+              <th className="py-1 px-0.5 text-left w-[22%]">Item</th>
+              <th className="py-1 px-0.5 text-right w-[10%]">Gross Wt. (g)</th>
+              <th className="py-1 px-0.5 text-right w-[9%]">Less Wt. (g)</th>
+              <th className="py-1 px-0.5 text-right w-[10%]">Net Wt. (g)</th>
+              <th className="py-1 px-0.5 text-right w-[9%]">Tunch (%)</th>
+              <th className="py-1 px-0.5 text-right w-[10%]">Fine Wt. (g)</th>
+              <th className="py-1 px-0.5 text-right w-[11%]">Labour Amt. (₹)</th>
+              <th className="py-1 px-0.5 text-right w-[9%]">Labour Rate</th>
+              <th className="py-1 px-0.5 text-right w-[10%]">Item Amt. (₹)</th>
             </tr>
           </thead>
           <tbody>
             {estimate.items.map((it, i) => (
               <tr key={i} className="border-b border-dashed border-slate-300">
                 <td className="py-1 px-0.5 font-semibold truncate">
-                  {it.itemName} <span className="text-[8px] text-slate-600">({it.metalType[0]})</span>
+                  {it.itemName?.trim() || "Unnamed Item"} <span className="text-[8px] text-slate-600">({it.metalType[0]}){(it as any).quantity > 1 ? ` ×${(it as any).quantity}` : ""}</span>
                 </td>
                 <td className="py-1 px-0.5 text-right">{it.grossWeight.toFixed(3)}</td>
                 <td className="py-1 px-0.5 text-right">{it.lessWeight.toFixed(3)}</td>

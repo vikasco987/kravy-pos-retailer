@@ -57,7 +57,7 @@ export default function JewelleryRatesPage() {
   };
 
   return (
-    <div className="p-4 md:p-6 pb-24 max-w-xl mx-auto space-y-5">
+    <div data-jewellery-page="true" className="w-full min-w-0 p-0 md:p-6 pb-24 md:pb-8 space-y-3 md:space-y-5">
       <div className="flex items-center justify-between gap-3 pl-12 md:pl-0">
         <div>
           <h1 className="text-lg md:text-xl font-black text-slate-900 flex items-center gap-2">

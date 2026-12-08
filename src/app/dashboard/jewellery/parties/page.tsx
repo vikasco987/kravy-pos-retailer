@@ -152,11 +152,11 @@ export default function JewelleryPartiesPage() {
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
+    <div data-jewellery-page="true" className="w-full min-w-0 p-0 md:p-6 pb-24 md:pb-8 space-y-3 md:space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900">Jewellery Customers &amp; Parties</h1>
+        <div className="pl-12 md:pl-0">
+          <h1 className="text-xl md:text-2xl font-black text-slate-900">Jewellery Customers &amp; Parties</h1>
           <p className="text-xs text-slate-500">
             Independent Gold, Silver &amp; Cash Udhaar, Jama, Exchange &amp; Bill History
           </p>

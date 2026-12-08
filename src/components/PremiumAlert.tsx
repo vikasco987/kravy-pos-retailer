@@ -442,7 +442,7 @@ export default function PremiumAlert({ profile }: PremiumAlertProps) {
                 }
                 try {
                     // @ts-expect-error capacitor-razorpay is optional on web builds
-                    const { Checkout } = await import("capacitor-razorpay");
+                    const { Checkout } = await import(/* webpackIgnore: true */ "capacitor-razorpay");
                     const nativeOptions: any = {
                         key: options.key,
                         amount: String(orderData.amount || effectivePrice * 100),

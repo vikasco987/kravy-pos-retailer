@@ -148,11 +148,14 @@ const navGroups = [
       { icon: <LayoutGrid size={18} />, label: "Counters & QR Manager", href: "/dashboard/tables" },
       { icon: <Receipt size={18} />, label: "Past Bills / History", href: "/dashboard/billing" },
       { icon: <Fuel size={18} />, label: "Fuel Billing", href: "/dashboard/fuel" },
-      { icon: <Gem size={18} />, label: "Jewellery Estimates", href: "/dashboard/jewellery/select" },
-      { icon: <Package size={18} />, label: "Jewellery Items", href: "/dashboard/jewellery/items" },
-      { icon: <Receipt size={18} />, label: "Jewellery Ledger", href: "/dashboard/jewellery/ledger" },
-      { icon: <Users size={18} />, label: "Jewellery Parties", href: "/dashboard/jewellery/parties" },
-      { icon: <TrendingUp size={18} />, label: "Jewellery Reports", href: "/dashboard/jewellery/reports" },
+      { icon: <Gem size={18} />, label: "Estimates & Billing", href: "/dashboard/jewellery/select" },
+      { icon: <Package size={18} />, label: "Items", href: "/dashboard/jewellery/items" },
+      { icon: <Package size={18} />, label: "Stock Management", href: "/dashboard/jewellery/inventory" },
+      { icon: <Receipt size={18} />, label: "Payments & Dues", href: "/dashboard/jewellery/payments" },
+      { icon: <Receipt size={18} />, label: "Customer Ledger", href: "/dashboard/jewellery/ledger" },
+      { icon: <Users size={18} />, label: "Customers & Suppliers", href: "/dashboard/jewellery/parties" },
+      { icon: <TrendingUp size={18} />, label: "Reports & Analytics", href: "/dashboard/jewellery/reports" },
+      { icon: <Printer size={18} />, label: "Printing Settings", href: "/dashboard/jewellery/print-settings" },
     ]
   },
   {
@@ -1053,11 +1056,14 @@ export default function Sidebar({ profile, isMobile = false, onClose }: { profil
             if (item.label === "AI Menu Scraper" && !aiScraperEnabled) return false;
             if (item.label === "Excel Bulk Import" && !excelImportEnabled) return false;
             if (item.label === "Fuel Billing" && !fuelBillingEnabled) return false;
-            if (item.label === "Jewellery Estimates" && !activeProfile?.jewelleryManagement) return false;
-            if (item.label === "Jewellery Items" && !activeProfile?.jewelleryManagement) return false;
-            if (item.label === "Jewellery Ledger" && !activeProfile?.jewelleryManagement) return false;
-            if (item.label === "Jewellery Parties" && !activeProfile?.jewelleryManagement) return false;
-            if (item.label === "Jewellery Reports" && !activeProfile?.jewelleryManagement) return false;
+            if (item.label === "Estimates & Billing" && !activeProfile?.jewelleryManagement) return false;
+            if (item.label === "Items" && !activeProfile?.jewelleryManagement) return false;
+            if (item.label === "Stock Management" && !activeProfile?.jewelleryManagement) return false;
+            if (item.label === "Payments & Dues" && !activeProfile?.jewelleryManagement) return false;
+            if (item.label === "Customer Ledger" && !activeProfile?.jewelleryManagement) return false;
+            if (item.label === "Customers & Suppliers" && !activeProfile?.jewelleryManagement) return false;
+            if (item.label === "Reports & Analytics" && !activeProfile?.jewelleryManagement) return false;
+            if (item.label === "Printing Settings" && !activeProfile?.jewelleryManagement) return false;
             if (item.label === "Hotel Room Stay" && !hotelManagementEnabled) return false;
 
             // 2. Global Admin Bypass - Show everything else to administrators

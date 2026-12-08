@@ -24,6 +24,9 @@ export async function PATCH(
       data: {
         ...(body.itemName !== undefined && { itemName: String(body.itemName).trim() }),
         ...(body.sku !== undefined && { sku: body.sku ? String(body.sku).trim() : null }),
+        ...(body.barcode !== undefined && { barcode: body.barcode ? String(body.barcode).trim() : null }),
+        ...(body.stockQty !== undefined && { stockQty: Math.max(0, Math.floor(Number(body.stockQty) || 0)) }),
+        ...(body.lowStockThreshold !== undefined && { lowStockThreshold: Math.max(0, Math.floor(Number(body.lowStockThreshold) || 0)) }),
         ...(body.imageUrl !== undefined && { imageUrl: body.imageUrl || null }),
         ...(body.description !== undefined && { description: body.description ? String(body.description).trim() : null }),
         ...(body.category !== undefined && { category: String(body.category || "Other Items").trim() }),

@@ -37,6 +37,7 @@ export default function JewelleryItemsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [itemName, setItemName] = useState("");
   const [sku, setSku] = useState("");
+  const [barcode, setBarcode] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("Other Items");
@@ -123,6 +124,7 @@ export default function JewelleryItemsPage() {
     setFormError("");
     setItemName(it.itemName || "");
     setSku(it.sku || "");
+    setBarcode(it.barcode || "");
     setImageUrl(it.imageUrl || "");
     setDescription(it.description || "");
     setCategory(it.category || "Other Items");
@@ -209,6 +211,7 @@ export default function JewelleryItemsPage() {
         body: JSON.stringify({
           itemName: itemName.trim(),
           sku: sku.trim() || null,
+          barcode: barcode.trim() || null,
           imageUrl: imageUrl || null,
           description: description.trim() || null,
           category,
@@ -315,7 +318,8 @@ export default function JewelleryItemsPage() {
     return items.filter((it) => {
       const matchesSearch =
         it.itemName.toLowerCase().includes(search.toLowerCase()) ||
-        (it.sku || "").toLowerCase().includes(search.toLowerCase());
+        (it.sku || "").toLowerCase().includes(search.toLowerCase()) ||
+        (it.barcode || "").toLowerCase().includes(search.toLowerCase());
       const matchesMetal = metalFilter === "ALL" || it.metalType === metalFilter;
       const matchesCat = categoryFilter === "ALL" || it.category === categoryFilter;
       const activeBool = it.isActive !== false;
@@ -340,7 +344,7 @@ export default function JewelleryItemsPage() {
   };
 
   return (
-    <div id="jewellery-items-root" className="w-full p-0 md:p-6 pb-24 md:pb-6 md:max-w-7xl md:mx-auto space-y-3 md:space-y-6">
+    <div id="jewellery-items-root" className="w-full min-w-0 p-0 md:p-6 pb-24 md:pb-6 space-y-3 md:space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 md:gap-4">
         <div className="pl-12 md:pl-0">
@@ -833,6 +837,25 @@ export default function JewelleryItemsPage() {
                       onChange={(e) => setSku(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono"
                     />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">Barcode Number (Optional)</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="Scan or enter barcode (e.g. JWL10001)"
+                        value={barcode}
+                        onChange={(e) => setBarcode(e.target.value)}
+                        className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setBarcode(`JWL${Date.now().toString().slice(-6)}`)}
+                        className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold shrink-0"
+                      >
+                        Generate
+                      </button>
+                    </div>
                   </div>
                 </div>
 

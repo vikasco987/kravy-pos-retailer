@@ -37,6 +37,7 @@ export async function POST(req: NextRequest) {
     const {
       itemName,
       sku,
+      barcode,
       imageUrl,
       description,
       category = "Other Items",
@@ -76,6 +77,7 @@ export async function POST(req: NextRequest) {
         clerkUserId: auth.clerkUserId,
         itemName: cleanName,
         sku: sku ? String(sku).trim() : null,
+        barcode: barcode ? String(barcode).trim() : null,
         imageUrl: imageUrl || null,
         description: description ? String(description).trim() : null,
         category: String(category || "Other Items").trim(),

@@ -1188,12 +1188,15 @@ model JewelleryEstimate {
   netPayableAmount          Float                   @default(0)
   paidAmount                Float                   @default(0)
   remainingDue              Float                   @default(0)
-  paymentStatus             String                  @default("UNPAID") // "PAID" | "PARTIAL" | "UNPAID"
+  paymentStatus             String                  @default("UNPAID") // "PAID" | "PARTIAL" | "UNPAID" | "OVERDUE"
+  isFinalBill               Boolean                 @default(false)
+  dueDate                   DateTime?
   notes                     String?
   status                    String                  @default("ESTIMATE") // "ESTIMATE" | "SETTLED" | "CANCELLED"
   items                     JewelleryEstimateItem[]
   jamaEntries               JewelleryJamaEntry[]
   exchangeItems             JewelleryExchangeItem[]
+  payments                  JewelleryPaymentTransaction[]
   createdAt                 DateTime                @default(now())
   updatedAt                 DateTime                @updatedAt
 
@@ -1305,6 +1308,7 @@ model JewelleryItemMaster {
   clerkUserId       String
   itemName          String
   sku               String?
+  barcode           String?
   imageUrl          String?
   description       String?
   category          String   @default("Other Items")
@@ -1312,9 +1316,42 @@ model JewelleryItemMaster {
   defaultTunch      Float    @default(91.6)
   defaultLabourType String   @default("PER_GRAM") // "PER_GRAM" | "FIXED" | "PERCENT"
   defaultLabourRate Float    @default(0)
+  stockQty          Int      @default(0)
+  lowStockThreshold Int      @default(5)
   isActive          Boolean  @default(true)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
   @@index([clerkUserId, itemName])
+  @@index([clerkUserId, barcode])
+}
+
+
+model JewelleryPaymentTransaction {
+  id              String             @id @default(auto()) @map("_id") @db.ObjectId
+  clerkUserId     String
+  partyId         String?            @db.ObjectId
+  customerName    String?
+  customerPhone   String?
+  estimateId      String?            @db.ObjectId
+  estimate        JewelleryEstimate? @relation(fields: [estimateId], references: [id], onDelete: SetNull)
+  receiptNumber   String
+  idempotencyKey  String?
+  transactionType String             @default("PAYMENT") // "PAYMENT" | "ADVANCE" | "ADVANCE_ADJUSTED" | "REFUND" | "REVERSAL"
+  paymentMode     String             @default("CASH") // "CASH" | "UPI" | "DEBIT_CARD" | "CREDIT_CARD" | "BANK_TRANSFER" | "CHEQUE" | "OTHER"
+  amount          Float              @default(0)
+  referenceNumber String?
+  bankName        String?
+  chequeNumber    String?
+  clearanceStatus String             @default("CLEARED") // "CLEARED" | "PENDING" | "BOUNCED"
+  notes           String?
+  transactionDate DateTime           @default(now())
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([clerkUserId, transactionDate(sort: Desc)])
+  @@index([clerkUserId, partyId])
+  @@index([clerkUserId, estimateId])
+  @@index([clerkUserId, paymentMode])
+  @@index([clerkUserId, idempotencyKey])
 }

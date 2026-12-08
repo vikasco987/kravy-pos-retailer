@@ -2,7 +2,14 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, Printer, Settings, Save, RefreshCw, Download, ChevronDown, Wallet, Coins } from "lucide-react";
+import { Plus, Trash2, Printer, Settings, Save, RefreshCw, Download, ChevronDown, Wallet, Coins, Bluetooth, ScanLine, Minus, CheckCircle2 } from "lucide-react";
+import {
+  ensurePrinterConnected,
+  disconnectPrinter,
+  isPrinterConnected,
+  getConnectedPrinterName,
+} from "@/lib/web-bluetooth";
+import { printJewelleryBluetooth } from "@/lib/jewellery/bluetooth-print";
 import { toast } from "sonner";
 import { generateJewelleryA4Pdf } from "@/lib/jewellery/pdf-generator";
 import {
@@ -18,6 +25,7 @@ import {
   ExchangeRateUnit,
 } from "@/lib/jewellery/calculations";
 import JewelleryPrintTemplate from "@/components/jewellery/JewelleryPrintTemplate";
+import JewelleryPaymentModal from "@/components/jewellery/JewelleryPaymentModal";
 import { useProfileCache } from "@/hooks/useProfileCache";
 
 export default function JewelleryEstimatePage() {
@@ -40,6 +48,31 @@ export default function JewelleryEstimatePage() {
   const [pastBillsLoading, setPastBillsLoading] = useState(false);
   const [pastBillsSearch, setPastBillsSearch] = useState("");
   const [showRatesModal, setShowRatesModal] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [showPrintSuccessModal, setShowPrintSuccessModal] = useState(false);
+  const [barcodeInput, setBarcodeInput] = useState("");
+  const [btConnected, setBtConnected] = useState(false);
+  const [btPrinterName, setBtPrinterName] = useState<string | null>(null);
+  const [btConnecting, setBtConnecting] = useState(false);
+
+  // Auto-connect to saved Bluetooth printer on mount (silent, no prompt)
+  useEffect(() => {
+    let mounted = true;
+    const syncBtStatus = () => {
+      if (!mounted) return;
+      setBtConnected(isPrinterConnected("bill"));
+      setBtPrinterName(getConnectedPrinterName("bill"));
+    };
+    syncBtStatus();
+    ensurePrinterConnected(false, "bill")
+      .then(syncBtStatus)
+      .catch(() => syncBtStatus());
+    const timer = setInterval(syncBtStatus, 3000);
+    return () => {
+      mounted = false;
+      clearInterval(timer);
+    };
+  }, []);
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [newCustName, setNewCustName] = useState("");
   const [newCustPhone, setNewCustPhone] = useState("");
@@ -110,6 +143,7 @@ export default function JewelleryEstimatePage() {
             parsed.map((si: any) => ({
               itemName: si.itemName || "",
               metalType: si.metalType === "SILVER" ? "SILVER" : "GOLD",
+              quantity: Math.max(1, Math.floor(Number(si.quantity) || 1)),
               grossWeight: 0,
               lessWeight: 0,
               tunch: Number(si.defaultTunch) || 91.6,
@@ -288,13 +322,123 @@ export default function JewelleryEstimatePage() {
     setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
   };
 
+  const handleBarcodeScan = async (rawCode: string) => {
+    const code = rawCode.trim();
+    if (!code) return;
+    try {
+      const res = await fetch(`/api/jewellery/items?search=${encodeURIComponent(code)}`);
+      const data = await res.json();
+      const list = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
+      const match = list.find(
+        (it: any) =>
+          (it.barcode && it.barcode.toLowerCase() === code.toLowerCase()) ||
+          (it.sku && it.sku.toLowerCase() === code.toLowerCase())
+      );
+      if (!match) {
+        toast.error(`Product not found for barcode: ${code}`);
+        setBarcodeInput("");
+        return;
+      }
+      if (match.isActive === false) {
+        toast.error(`Item "${match.itemName}" is inactive`);
+        setBarcodeInput("");
+        return;
+      }
+      setItems((prev) => [
+        ...prev,
+        {
+          itemName: match.itemName || "Unnamed Item",
+          metalType: match.metalType === "SILVER" ? "SILVER" : "GOLD",
+          grossWeight: 0,
+          lessWeight: 0,
+          tunch: Number(match.defaultTunch ?? 91.6),
+          labourType: match.defaultLabourType || "PER_GRAM",
+          labourRate: Number(match.defaultLabourRate ?? 0),
+          labCharge: 0,
+          customAmount: 0,
+        },
+      ]);
+      toast.success(`Added ${match.itemName} (${code})`);
+      setBarcodeInput("");
+    } catch {
+      toast.error("Failed to lookup barcode");
+    }
+  };
+
+  const handleConnectBluetooth = async () => {
+    setBtConnecting(true);
+    try {
+      // Try silent reconnect first, then prompt if needed
+      try {
+        await ensurePrinterConnected(false, "bill");
+      } catch {
+        await ensurePrinterConnected(true, "bill");
+      }
+      setBtConnected(isPrinterConnected("bill"));
+      setBtPrinterName(getConnectedPrinterName("bill"));
+      toast.success("Bluetooth printer connected");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to connect Bluetooth printer");
+    } finally {
+      setBtConnecting(false);
+    }
+  };
+
+  const handleDisconnectBluetooth = async () => {
+    await disconnectPrinter(false, "bill");
+    setBtConnected(false);
+    setBtPrinterName(null);
+    toast.success("Bluetooth printer disconnected");
+  };
+
+  const handleBluetoothPrint = async () => {
+    if (!isPrinterConnected("bill")) {
+      toast.error("Printer not connected. Please connect your Bluetooth printer.");
+      return;
+    }
+    try {
+      await printJewelleryBluetooth({
+        shopName: profile?.businessName || "Jewellery Store",
+        shopAddress: [profile?.businessAddress, profile?.city, profile?.state, profile?.pincode].filter(Boolean).join(", "),
+        shopPhone: profile?.contactPersonPhone || profile?.phone,
+        paperWidth: paperSize === "80mm" ? "80mm" : "58mm",
+        isFinalBill: Boolean(savedEstimate?.isFinalBill),
+        billNumber: savedEstimate?.billNumber || "JWL/PREVIEW",
+        createdAt: savedEstimate?.createdAt,
+        customerName: customerName || "Walk-in Customer",
+        customerPhone,
+        ...rates,
+        ...summary,
+        items: calculatedItems,
+        oldGoldBalance,
+        oldSilverBalance,
+        oldCashBalance,
+        jamaGoldWeight,
+        jamaSilverWeight,
+        cashJama,
+        paidAmount: savedEstimate?.paidAmount,
+        remainingDue: savedEstimate?.remainingDue,
+        paymentStatus: savedEstimate?.paymentStatus,
+      });
+      toast.success("Printed via Bluetooth!");
+    } catch (err: any) {
+      toast.error(err?.message || "Bluetooth print failed");
+    }
+  };
+
   return (
-    <div id="jewellery-page-root" className="p-0 md:p-6 pb-24 md:pb-8 w-full md:max-w-7xl mx-auto space-y-3 md:space-y-5 print:p-0 print:pb-0 print:max-w-none print:space-y-0">
+    <div id="jewellery-page-root" className="p-0 md:p-6 pb-24 md:pb-8 w-full min-w-0 space-y-3 md:space-y-5 print:p-0 print:pb-0 print:max-w-none print:space-y-0">
       <div className="space-y-3 md:space-y-5 print:hidden">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="pl-12 md:pl-0">
           <h1 className="text-xl md:text-2xl font-black text-slate-900">Jewellery Rough Estimate</h1>
         </div>
+        <a
+          href="/dashboard/jewellery/settings"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 self-start md:self-auto"
+        >
+          <Settings size={13} /> Field Settings
+        </a>
       </div>
 
       {/* Compact Daily Rates Preview Bar */}
@@ -336,6 +480,33 @@ export default function JewelleryEstimatePage() {
           className="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 shrink-0"
         >
           {customerName ? "Change / Edit" : "+ Add Customer"}
+        </button>
+      </div>
+
+      {/* Barcode Scanner Bar */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+        <div className="relative flex-1">
+          <ScanLine size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-indigo-600" />
+          <input
+            type="text"
+            value={barcodeInput}
+            onChange={(e) => setBarcodeInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleBarcodeScan(barcodeInput);
+              }
+            }}
+            placeholder="Scan or enter Jewellery Barcode / SKU (press Enter)..."
+            className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => handleBarcodeScan(barcodeInput)}
+          className="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shrink-0"
+        >
+          <ScanLine size={14} /> Scan Barcode
         </button>
       </div>
 
@@ -518,18 +689,19 @@ export default function JewelleryEstimatePage() {
 
         <table className="w-full text-xs">
           <thead>
-            <tr className="border-b border-slate-200 text-slate-500 uppercase text-[10px]">
+            <tr className="border-b border-slate-200 text-slate-500 uppercase text-[10px] leading-tight">
               <th className="py-2 text-left">Item Name</th>
-              <th className="py-2">Metal</th>
-              <th className="py-2">Gross (g)</th>
-              <th className="py-2">Less (g)</th>
-              <th className="py-2">Net (g)</th>
-              <th className="py-2">Tunch %</th>
-              <th className="py-2">Fine (g)</th>
-              <th className="py-2">Labour</th>
-              <th className="py-2 text-right">Labour Amt</th>
-              <th className="py-2">Lab. (₹)</th>
-              <th className="py-2">Amt (₹)</th>
+              <th className="py-2 text-center">Metal</th>
+              <th className="py-2 text-center">Qty</th>
+              <th className="py-2 text-center">Gross<br />Wt. (g)</th>
+              <th className="py-2 text-center">Less<br />Wt. (g)</th>
+              <th className="py-2 text-center">Net<br />Wt. (g)</th>
+              <th className="py-2 text-center">Tunch<br />(%)</th>
+              <th className="py-2 text-center">Fine<br />Wt. (g)</th>
+              <th className="py-2 text-center">Labour</th>
+              <th className="py-2 text-center">Labour<br />Amt.</th>
+              <th className="py-2 text-center">Labour<br />Rate</th>
+              <th className="py-2 text-center">Amount</th>
               <th className="py-2"></th>
             </tr>
           </thead>
@@ -598,6 +770,15 @@ export default function JewelleryEstimatePage() {
                       <option value="GOLD">Gold</option>
                       <option value="SILVER">Silver</option>
                     </select>
+                  </td>
+                  <td className="py-2 px-1 text-center">
+                    <input
+                      type="number"
+                      min="1"
+                      value={(it as any).quantity ?? 1}
+                      onChange={(e) => updateItem(idx, { quantity: Math.max(1, Math.floor(Number(e.target.value) || 1)) } as any)}
+                      className="w-12 px-1.5 py-1.5 rounded-lg border border-slate-200 text-center text-xs font-bold"
+                    />
                   </td>
                   <td className="py-2 px-1">
                     <input
@@ -955,6 +1136,14 @@ export default function JewelleryEstimatePage() {
             {saving ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}
             Save Rough Estimate
           </button>
+          <button
+            type="button"
+            onClick={() => setShowPaymentModal(true)}
+            className="mt-2 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-2"
+          >
+            <Wallet size={15} />
+            Collect Payment (Cash / UPI / Split)
+          </button>
         </div>
       </div>
 
@@ -1034,6 +1223,71 @@ export default function JewelleryEstimatePage() {
           >
             <Printer size={14} /> Print Estimate
           </button>
+          <button
+            type="button"
+            onClick={btConnected ? handleBluetoothPrint : handleConnectBluetooth}
+            disabled={btConnecting}
+            className={`col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white ${
+              btConnected ? "bg-blue-600 hover:bg-blue-700" : "bg-sky-600 hover:bg-sky-700"
+            }`}
+          >
+            <Bluetooth size={14} />
+            {btConnecting ? "Connecting..." : btConnected ? `Print Estimate BT (${btPrinterName || "Connected"})` : "Connect Bluetooth"}
+          </button>
+          {btConnected && (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await printJewelleryBluetooth({
+                    shopName: profile?.businessName || "Jewellery Store",
+                    shopAddress: [profile?.businessAddress, profile?.city, profile?.state, profile?.pincode].filter(Boolean).join(", "),
+                    shopPhone: profile?.contactPersonPhone || profile?.phone,
+                    paperWidth: paperSize === "80mm" ? "80mm" : "58mm",
+                    isFinalBill: true,
+                    billNumber: savedEstimate?.billNumber || `JWL-INV-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}`,
+                    createdAt: savedEstimate?.createdAt,
+                    customerName: customerName || "Walk-in Customer",
+                    customerPhone,
+                    ...rates,
+                    ...summary,
+                    items: calculatedItems,
+                    oldGoldBalance,
+                    oldSilverBalance,
+                    oldCashBalance,
+                    jamaGoldWeight,
+                    jamaSilverWeight,
+                    cashJama,
+                    paidAmount: savedEstimate?.paidAmount ?? summary.bakiCash,
+                    remainingDue: savedEstimate?.remainingDue ?? 0,
+                    paymentStatus: savedEstimate?.paymentStatus || "PAID",
+                  });
+                  toast.success("Final Bill printed via Bluetooth!");
+                  setShowPrintSuccessModal(true);
+                } catch (err: any) {
+                  toast.error(err?.message || "Bluetooth print failed");
+                }
+              }}
+              className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+            >
+              <Bluetooth size={14} /> Print Final Bill (BT)
+            </button>
+          )}
+          {btConnected && (
+            <button
+              type="button"
+              onClick={handleDisconnectBluetooth}
+              className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-rose-200 text-rose-600 text-xs font-bold hover:bg-rose-50"
+            >
+              Disconnect BT
+            </button>
+          )}
+          <a
+            href="/dashboard/jewellery/print-settings"
+            className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50"
+          >
+            <Settings size={13} /> Print Settings
+          </a>
         </div>
       </div>
 
@@ -1067,6 +1321,56 @@ export default function JewelleryEstimatePage() {
           }}
         />
       </div>
+
+      <JewelleryPaymentModal
+        open={showPaymentModal}
+        onClose={() => setShowPaymentModal(false)}
+        estimateId={savedEstimate?.id}
+        partyId={partyId}
+        customerName={customerName || "Walk-in Customer"}
+        customerPhone={customerPhone}
+        billAmount={Number(savedEstimate?.netPayableAmount || summary.bakiCash || 0)}
+        alreadyPaid={Number(savedEstimate?.paidAmount || 0)}
+        onSuccess={(data) => {
+          if (data?.estimate) setSavedEstimate(data.estimate);
+        }}
+      />
+
+      {/* Final Bill Print Success Modal */}
+      {showPrintSuccessModal && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[120] bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-sm p-6 text-center space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto animate-bounce">
+              <CheckCircle2 size={36} />
+            </div>
+            <div>
+              <h3 className="text-lg font-black text-slate-900">Final Bill Printed!</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Receipt sent to Bluetooth printer ({btPrinterName || "Connected"}).
+              </p>
+            </div>
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  await handleBluetoothPrint();
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <Printer size={14} /> Re-Print
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPrintSuccessModal(false)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* Edit Rates Modal */}
       {showRatesModal && typeof document !== "undefined" && createPortal(
@@ -1341,7 +1645,7 @@ export default function JewelleryEstimatePage() {
       )}
 
       {/* Full-Screen Mobile / Centered Desktop Old Gold / Silver Exchange Editor (Portal) */}
-      {mobileExchangeEditIdx !== null && exchangeItems[mobileExchangeEditIdx] && typeof document !== "undefined" && createPortal(
+      {mobileExchangeEditIdx !== null && Boolean(exchangeItems[mobileExchangeEditIdx]) && typeof document !== "undefined" && createPortal(
         <div
           className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4"
           onClick={() => setMobileExchangeEditIdx(null)}
