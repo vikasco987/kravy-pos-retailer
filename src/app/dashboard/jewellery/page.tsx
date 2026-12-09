@@ -11,6 +11,8 @@ import {
 } from "@/lib/web-bluetooth";
 import { printJewelleryBluetooth } from "@/lib/jewellery/bluetooth-print";
 import { loadJewelleryTaxSettings, calculateJewelleryGst } from "@/lib/jewellery/tax-settings";
+import { loadCustomerFormSettings, saveCustomerFormSettings, JewelleryCustomerFormSettings } from "@/lib/jewellery/customer-form-settings";
+import { parseGstinDetails, INDIAN_STATE_CODES } from "@/lib/jewellery/gstin-utils";
 import { toast } from "sonner";
 import { generateJewelleryA4Pdf } from "@/lib/jewellery/pdf-generator";
 import {
@@ -51,6 +53,20 @@ export default function JewelleryEstimatePage() {
   const [showRatesModal, setShowRatesModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showPrintSuccessModal, setShowPrintSuccessModal] = useState(false);
+  const [custFormSettings, setCustFormSettings] = useState<JewelleryCustomerFormSettings>(() => loadCustomerFormSettings());
+  const [showCustSettings, setShowCustSettings] = useState(false);
+  const [newCustType, setNewCustType] = useState<"INDIVIDUAL" | "BUSINESS">("INDIVIDUAL");
+  const [newCustGstin, setNewCustGstin] = useState("");
+  const [newCustBizName, setNewCustBizName] = useState("");
+  const [newCustAddress, setNewCustAddress] = useState("");
+  const [newCustState, setNewCustState] = useState("");
+  const [newCustCity, setNewCustCity] = useState("");
+  const [pinCityOptions, setPinCityOptions] = useState<string[]>([]);
+  const [newCustPin, setNewCustPin] = useState("");
+  const [newCustEmail, setNewCustEmail] = useState("");
+  const [newCustPan, setNewCustPan] = useState("");
+  const [newCustNotes, setNewCustNotes] = useState("");
+  const [gstVerifyStatus, setGstVerifyStatus] = useState<string | null>(null);
   const [taxSettings, setTaxSettings] = useState(() => loadJewelleryTaxSettings());
 
   useEffect(() => {
@@ -405,8 +421,8 @@ export default function JewelleryEstimatePage() {
     try {
       await printJewelleryBluetooth({
         shopName: profile?.businessName || "Jewellery Store",
-        shopAddress: [profile?.businessAddress, profile?.city, profile?.state, profile?.pincode].filter(Boolean).join(", "),
-        shopPhone: profile?.contactPersonPhone || profile?.phone,
+        shopAddress: [profile?.businessAddress || profile?.address, profile?.city, profile?.state, profile?.pincode].filter(Boolean).join(", "),
+        shopPhone: profile?.contactPersonPhone || profile?.phone || profile?.phoneNumber || profile?.mobile,
         paperWidth: paperSize === "80mm" ? "80mm" : "58mm",
         isFinalBill: Boolean(savedEstimate?.isFinalBill),
         billNumber: savedEstimate?.billNumber || "JWL/PREVIEW",
@@ -1139,8 +1155,14 @@ export default function JewelleryEstimatePage() {
           </button>
           <button
             type="button"
-            onClick={() => setShowPaymentModal(true)}
-            className="mt-2 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-2"
+            disabled={saving}
+            onClick={async () => {
+              if (!savedEstimate?.id) {
+                await handleSaveEstimate();
+              }
+              setShowPaymentModal(true);
+            }}
+            className="mt-2 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-2 disabled:opacity-60"
           >
             <Wallet size={15} />
             Collect Payment (Cash / UPI / Split)
@@ -1203,7 +1225,7 @@ export default function JewelleryEstimatePage() {
               setPaperSize("A4");
               setTimeout(() => window.print(), 100);
             }}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+            className="hidden sm:flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
           >
             <Printer size={14} /> Print A4
           </button>
@@ -1213,14 +1235,14 @@ export default function JewelleryEstimatePage() {
               setPaperSize("80mm");
               setTimeout(() => window.print(), 100);
             }}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
+            className="hidden sm:flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
           >
             <Printer size={14} /> Print 3 Inch
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
+            className="hidden sm:flex col-span-2 sm:col-span-1 items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
           >
             <Printer size={14} /> Print Estimate
           </button>
@@ -1242,8 +1264,46 @@ export default function JewelleryEstimatePage() {
                 try {
                   await printJewelleryBluetooth({
                     shopName: profile?.businessName || "Jewellery Store",
-                    shopAddress: [profile?.businessAddress, profile?.city, profile?.state, profile?.pincode].filter(Boolean).join(", "),
-                    shopPhone: profile?.contactPersonPhone || profile?.phone,
+                    shopAddress: [profile?.businessAddress || profile?.address, profile?.city, profile?.state, profile?.pincode].filter(Boolean).join(", "),
+                    shopPhone: profile?.contactPersonPhone || profile?.phone || profile?.phoneNumber || profile?.mobile,
+                    paperWidth: "80mm",
+                    isFinalBill: Boolean(savedEstimate?.isFinalBill),
+                    billNumber: savedEstimate?.billNumber || "JWL/PREVIEW",
+                    createdAt: savedEstimate?.createdAt,
+                    customerName: customerName || "Walk-in Customer",
+                    customerPhone,
+                    ...rates,
+                    ...summary,
+                    items: calculatedItems,
+                    oldGoldBalance,
+                    oldSilverBalance,
+                    oldCashBalance,
+                    jamaGoldWeight,
+                    jamaSilverWeight,
+                    cashJama,
+                    paidAmount: savedEstimate?.paidAmount,
+                    remainingDue: savedEstimate?.remainingDue,
+                    paymentStatus: savedEstimate?.paymentStatus,
+                  });
+                  toast.success("3-Inch (80mm) printed via Bluetooth!");
+                } catch (err: any) {
+                  toast.error(err?.message || "3-Inch Bluetooth print failed");
+                }
+              }}
+              className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
+            >
+              <Bluetooth size={14} /> Print 3 Inch (BT)
+            </button>
+          )}
+          {btConnected && (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await printJewelleryBluetooth({
+                    shopName: profile?.businessName || "Jewellery Store",
+                    shopAddress: [profile?.businessAddress || profile?.address, profile?.city, profile?.state, profile?.pincode].filter(Boolean).join(", "),
+                    shopPhone: profile?.contactPersonPhone || profile?.phone || profile?.phoneNumber || profile?.mobile,
                     paperWidth: paperSize === "80mm" ? "80mm" : "58mm",
                     isFinalBill: true,
                     billNumber: savedEstimate?.billNumber || `JWL-INV-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}`,
@@ -1333,7 +1393,10 @@ export default function JewelleryEstimatePage() {
         billAmount={Number(savedEstimate?.netPayableAmount || summary.bakiCash || 0)}
         alreadyPaid={Number(savedEstimate?.paidAmount || 0)}
         onSuccess={(data) => {
-          if (data?.estimate) setSavedEstimate(data.estimate);
+          if (data?.estimate) {
+            setSavedEstimate(data.estimate);
+            setShowPrintSuccessModal(true);
+          }
         }}
       />
 
@@ -1915,14 +1978,58 @@ export default function JewelleryEstimatePage() {
                   <h3 className="text-base font-black text-slate-900">Select Customer</h3>
                   <p className="text-xs text-slate-500">Search an existing customer or add a new one.</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowCustomerModal(false)}
-                  className="p-2 rounded-xl bg-slate-100 text-slate-600 hover:text-slate-900 text-xs font-bold"
-                >
-                  ✕
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowCustSettings((v) => !v)}
+                    title="Customize Customer Form Fields"
+                    className={`p-2 rounded-xl text-xs font-bold ${showCustSettings ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-600 hover:text-slate-900"}`}
+                  >
+                    <Settings size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomerModal(false)}
+                    className="p-2 rounded-xl bg-slate-100 text-slate-600 hover:text-slate-900 text-xs font-bold"
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
+              {showCustSettings && (
+                <div className="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div className="text-[11px] font-black uppercase text-slate-700">Customer Form Field Settings</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px]">
+                    {(
+                      [
+                        ["showCustomerType", "Customer Type"],
+                        ["showGstin", "GSTIN + Verify"],
+                        ["showBusinessName", "Business Name"],
+                        ["showAddress", "Billing Address"],
+                        ["showState", "State"],
+                        ["showPinCode", "PIN Code"],
+                        ["showEmail", "Email"],
+                        ["showPan", "PAN Number"],
+                        ["showNotes", "Notes"],
+                      ] as [keyof JewelleryCustomerFormSettings, string][]
+                    ).map(([key, label]) => (
+                      <label key={key} className="flex items-center gap-1.5 cursor-pointer font-bold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={custFormSettings[key]}
+                          onChange={(e) => {
+                            const next = { ...custFormSettings, [key]: e.target.checked };
+                            setCustFormSettings(next);
+                            saveCustomerFormSettings(next);
+                          }}
+                          className="accent-indigo-600"
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Scrollable Body: Section 1 (Search) + Section 2 (Add New) */}
@@ -2046,6 +2153,207 @@ export default function JewelleryEstimatePage() {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
                   />
                 </div>
+                {custFormSettings.showCustomerType && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Customer Type</label>
+                    <select
+                      value={newCustType}
+                      onChange={(e) => setNewCustType(e.target.value as any)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-bold"
+                    >
+                      <option value="INDIVIDUAL">Individual (Unregistered)</option>
+                      <option value="BUSINESS">Business (GST Registered)</option>
+                    </select>
+                  </div>
+                )}
+                {custFormSettings.showGstin && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">GSTIN (Optional)</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        maxLength={15}
+                        value={newCustGstin}
+                        onChange={(e) => {
+                          setNewCustGstin(e.target.value.toUpperCase());
+                          setGstVerifyStatus(null);
+                        }}
+                        placeholder="15-digit GSTIN (e.g. 09AAACH7409R1ZZ)"
+                        className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-mono uppercase"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const parsed = parseGstinDetails(newCustGstin);
+                          if (!parsed.valid) {
+                            setGstVerifyStatus(parsed.error);
+                            return;
+                          }
+                          if (parsed.state) setNewCustState(`${parsed.state} (${parsed.stateCode})`);
+                          if (parsed.pan) setNewCustPan(parsed.pan);
+                          setNewCustType("BUSINESS");
+                          setGstVerifyStatus(`Verified format • State: ${parsed.state || parsed.stateCode} • PAN: ${parsed.pan}`);
+                        }}
+                        className="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 shrink-0"
+                      >
+                        Verify GSTIN
+                      </button>
+                    </div>
+                    {gstVerifyStatus && (
+                      <div className={`text-[11px] font-bold mt-1 ${gstVerifyStatus.startsWith("Invalid") ? "text-rose-600" : "text-emerald-700"}`}>
+                        {gstVerifyStatus}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {custFormSettings.showBusinessName && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Business / Trade Name (Optional)</label>
+                    <input
+                      type="text"
+                      value={newCustBizName}
+                      onChange={(e) => setNewCustBizName(e.target.value)}
+                      placeholder="Enter legal / trade name"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
+                    />
+                  </div>
+                )}
+                {custFormSettings.showAddress && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Billing Address (Optional)</label>
+                    <input
+                      type="text"
+                      value={newCustAddress}
+                      onChange={(e) => setNewCustAddress(e.target.value)}
+                      placeholder="Street, Area, City"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
+                    />
+                  </div>
+                )}
+                {(custFormSettings.showState || custFormSettings.showPinCode) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {custFormSettings.showPinCode && (
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">PIN Code (Optional)</label>
+                        <input
+                          type="text"
+                          maxLength={6}
+                          value={newCustPin}
+                          onChange={(e) => {
+                            const pin = e.target.value.replace(/\D/g, "").slice(0, 6);
+                            setNewCustPin(pin);
+                            if (pin.length === 6) {
+                              fetch(`https://api.postalpincode.in/pincode/${pin}`)
+                                .then((r) => r.json())
+                                .then((res) => {
+                                  const list = res?.[0]?.PostOffice || [];
+                                  const po = list[0];
+                                  if (po) {
+                                    if (po.State) setNewCustState(po.State);
+                                    const cities = Array.from(
+                                      new Set(
+                                        list
+                                          .flatMap((x: any) => [x.District, x.Name])
+                                          .filter(Boolean)
+                                      )
+                                    ) as string[];
+                                    setPinCityOptions(cities);
+                                    if (po.District) setNewCustCity(po.District);
+                                  }
+                                })
+                                .catch(() => {});
+                            } else {
+                              setPinCityOptions([]);
+                            }
+                          }}
+                          placeholder="6-digit PIN"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-mono"
+                        />
+                      </div>
+                    )}
+                    {custFormSettings.showState && (
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">State (Optional)</label>
+                        <select
+                          value={newCustState}
+                          onChange={(e) => setNewCustState(e.target.value)}
+                          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-bold"
+                        >
+                          <option value="">Select State</option>
+                          {Object.entries(INDIAN_STATE_CODES).map(([code, name]) => (
+                            <option key={code} value={name}>
+                              {name} ({code})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    {custFormSettings.showAddress && (
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">City / District</label>
+                        {pinCityOptions.length > 0 ? (
+                          <select
+                            value={newCustCity}
+                            onChange={(e) => setNewCustCity(e.target.value)}
+                            className="w-full max-w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-bold"
+                          >
+                            <option value="">Select City / Area</option>
+                            {pinCityOptions.map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            value={newCustCity}
+                            onChange={(e) => setNewCustCity(e.target.value)}
+                            placeholder="City / District"
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {custFormSettings.showEmail && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Email (Optional)</label>
+                    <input
+                      type="email"
+                      value={newCustEmail}
+                      onChange={(e) => setNewCustEmail(e.target.value)}
+                      placeholder="customer@email.com"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
+                    />
+                  </div>
+                )}
+                {custFormSettings.showPan && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">PAN Number (Optional)</label>
+                    <input
+                      type="text"
+                      maxLength={10}
+                      value={newCustPan}
+                      onChange={(e) => setNewCustPan(e.target.value.toUpperCase())}
+                      placeholder="10-character PAN"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-mono uppercase"
+                    />
+                  </div>
+                )}
+                {custFormSettings.showNotes && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Notes (Optional)</label>
+                    <input
+                      type="text"
+                      value={newCustNotes}
+                      onChange={(e) => setNewCustNotes(e.target.value)}
+                      placeholder="Optional customer notes"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
+                    />
+                  </div>
+                )}
               </form>
             </div>
 

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
@@ -43,6 +44,18 @@ export default function JewelleryInvoiceDetailsDrawer({
   const [isEditing, setIsEditing] = useState(false);
   const [editNotes, setEditNotes] = useState(estimate.notes || "");
   const [editPaid, setEditPaid] = useState(String(estimate.paidAmount || 0));
+  const [billPayments, setBillPayments] = useState<any[]>([]);
+  const [loadingPayments, setLoadingPayments] = useState(false);
+
+  useEffect(() => {
+    if (!estimate?.id) return;
+    setLoadingPayments(true);
+    fetch(`/api/jewellery/payments?estimateId=${encodeURIComponent(estimate.id)}`)
+      .then((r) => r.json())
+      .then((d) => setBillPayments((d.transactions || []).slice().reverse()))
+      .catch(() => setBillPayments([]))
+      .finally(() => setLoadingPayments(false));
+  }, [estimate?.id]);
   const [editReason, setEditReason] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -131,9 +144,25 @@ export default function JewelleryInvoiceDetailsDrawer({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex justify-end">
-      <div className="bg-white w-full max-w-4xl h-full flex flex-col shadow-2xl overflow-hidden">
+  useEffect(() => {
+    if (!estimate) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [estimate]);
+
+  if (!estimate || typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[120] bg-black/50 flex justify-end"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-white w-full max-w-4xl h-[100dvh] flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="p-4 md:p-5 border-b border-slate-200 flex items-start justify-between gap-3 bg-slate-50 print:hidden">
           <div>
@@ -364,6 +393,46 @@ export default function JewelleryInvoiceDetailsDrawer({
                   </div>
                 )}
               </div>
+
+              {/* Complete Bill & Payment History Timeline */}
+              <div className="border border-slate-200 rounded-2xl p-4 space-y-2.5 text-xs">
+                <div className="font-black text-slate-700 uppercase tracking-wider text-[11px]">
+                  Bill &amp; Payment History
+                </div>
+                <div className="space-y-2 border-l-2 border-slate-200 pl-3 ml-1">
+                  <div className="rounded-xl bg-blue-50/60 border border-blue-200 p-2.5">
+                    <div className="flex justify-between font-bold text-slate-900">
+                      <span>Bill Created</span>
+                      <span>₹{Number(estimate.netPayableAmount || estimate.finalAmount || estimate.bakiCash || 0).toFixed(2)}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      {new Date(estimate.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} • {new Date(estimate.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                    </div>
+                  </div>
+                  {loadingPayments ? (
+                    <div className="text-slate-400 py-1">Loading payment history...</div>
+                  ) : billPayments.length === 0 ? (
+                    <div className="text-slate-400 py-1">
+                      {estimate.paymentStatus === "PAID"
+                        ? "Marked Paid (no separate installment records)"
+                        : "No payments recorded against this bill yet."}
+                    </div>
+                  ) : (
+                    billPayments.map((p: any, idx: number) => (
+                      <div key={p.id || idx} className="rounded-xl bg-emerald-50/60 border border-emerald-200 p-2.5 space-y-0.5">
+                        <div className="flex justify-between font-bold text-slate-900">
+                          <span>Payment #{idx + 1} · {p.paymentMode}</span>
+                          <span className="text-emerald-700">+₹{Number(p.amount || 0).toFixed(2)}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {new Date(p.transactionDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} • {new Date(p.transactionDate).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })} · {p.receiptNumber}
+                          {p.referenceNumber ? ` · Ref: ${p.referenceNumber}` : ""}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
             </div>
           ) : tab === "ITEMS" ? (
             <table className="w-full text-xs border-collapse">
@@ -463,6 +532,7 @@ export default function JewelleryInvoiceDetailsDrawer({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

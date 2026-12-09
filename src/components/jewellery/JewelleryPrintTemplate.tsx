@@ -126,9 +126,8 @@ export default function JewelleryPrintTemplate({
         <span>Silver Bhav: ₹{estimate.silverRate} ({estimate.silverRateUnit === "PER_10G" ? "/10g" : "/kg"})</span>
       </div>
 
-      {/* Items: Stacked receipt layout for 58mm/80mm thermal, 9-column table for A5/A4 */}
-      {paperSize === "58mm" || paperSize === "80mm" ? (
-        <div className="border-y border-black py-1 mb-2 space-y-1.5 text-[10px]">
+      {/* Items: Stacked receipt layout for 58mm/80mm thermal AND mobile screen preview, 9-column table for sm+ / A4-A5 print */}
+      <div className={paperSize === "58mm" || paperSize === "80mm" ? "block border-y border-black py-1 mb-2 space-y-1.5 text-[10px]" : "sm:hidden print:hidden border-y border-black py-1 mb-2 space-y-1.5 text-[10px]"}>
           {estimate.items.map((it, i) => (
             <div key={i} className="border-b border-dashed border-slate-300 pb-1.5 last:border-0 last:pb-0 space-y-0.5">
               <div className="flex justify-between items-baseline gap-2 font-bold">
@@ -147,15 +146,26 @@ export default function JewelleryPrintTemplate({
                 <span className="font-semibold text-black">Fine Wt.: {it.fineWeight.toFixed(3)}g</span>
               </div>
               <div className="flex flex-wrap justify-between gap-x-2 text-[9px] text-slate-700">
-                <span>Labour Amt.: ₹{(it.labourAmount || 0).toFixed(0)}</span>
-                <span>Labour Rate: ₹{(it.labCharge || 0).toFixed(0)}</span>
-                <span>Item Amt.: ₹{(it.customAmount || 0).toFixed(0)}</span>
+                <span>
+                  Metal Rate:{" "}
+                  {it.metalType === "GOLD"
+                    ? `₹${estimate.goldRate}${estimate.goldRateUnit === "PER_10G" ? "/10g" : "/g"}`
+                    : `₹${estimate.silverRate}${estimate.silverRateUnit === "PER_10G" ? "/10g" : "/kg"}`}
+                </span>
+                <span>
+                  Labour Rate:{" "}
+                  {(it as any).labourType === "PER_GRAM"
+                    ? `₹${(it as any).labourRate ?? 0}/g`
+                    : (it as any).labourType === "PERCENT"
+                    ? `${(it as any).labourRate ?? 0}%`
+                    : `₹${(it as any).labourRate ?? 0}`}
+                </span>
               </div>
             </div>
           ))}
-        </div>
-      ) : (
-        <table className="w-full table-fixed border-collapse text-[8.5px] sm:text-[9.5px] mb-2">
+      </div>
+      {paperSize !== "58mm" && paperSize !== "80mm" && (
+        <table className="hidden sm:table print:table w-full table-fixed border-collapse text-[8.5px] sm:text-[9.5px] mb-2">
           <thead>
             <tr className="border-y border-black bg-slate-50 font-bold leading-tight">
               <th className="py-1 px-0.5 text-left w-[20%]">Item</th>

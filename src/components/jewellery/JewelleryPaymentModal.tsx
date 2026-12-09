@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, CheckCircle2, Wallet, X } from "lucide-react";
+import { Plus, Trash2, CheckCircle2, Wallet, X, Banknote, Smartphone, CreditCard, Landmark, FileText, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 
 export interface PaymentEntryDraft {
@@ -28,15 +28,14 @@ interface JewelleryPaymentModalProps {
   onSuccess?: (result: any) => void;
 }
 
-const MODE_LABELS: Record<PaymentEntryDraft["paymentMode"], string> = {
-  CASH: "Cash",
-  UPI: "UPI (GPay / PhonePe / Paytm)",
-  DEBIT_CARD: "Debit Card",
-  CREDIT_CARD: "Credit Card",
-  BANK_TRANSFER: "Bank Transfer (NEFT / IMPS)",
-  CHEQUE: "Cheque",
-  OTHER: "Other",
-};
+const MODE_CARDS: { key: PaymentEntryDraft["paymentMode"]; label: string; Icon: any }[] = [
+  { key: "CASH", label: "Cash", Icon: Banknote },
+  { key: "UPI", label: "UPI", Icon: Smartphone },
+  { key: "DEBIT_CARD", label: "Card", Icon: CreditCard },
+  { key: "BANK_TRANSFER", label: "Bank", Icon: Landmark },
+  { key: "CHEQUE", label: "Cheque", Icon: FileText },
+  { key: "OTHER", label: "Other", Icon: MoreHorizontal },
+];
 
 export default function JewelleryPaymentModal({
   open,
@@ -89,6 +88,8 @@ export default function JewelleryPaymentModal({
   const statusLabel =
     transactionType === "ADVANCE"
       ? "ADVANCE"
+      : billAmount <= 0
+      ? "NO PAYMENT REQUIRED"
       : remainingDue <= 0.5
       ? "PAID"
       : totalReceived > 0
@@ -219,20 +220,29 @@ export default function JewelleryPaymentModal({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="space-y-2.5">
                 <div>
-                  <label className="text-[11px] font-bold text-slate-700 block mb-1">Payment Mode</label>
-                  <select
-                    value={row.paymentMode}
-                    onChange={(e) => updateRow(idx, { paymentMode: e.target.value as any })}
-                    className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900"
-                  >
-                    {Object.entries(MODE_LABELS).map(([k, label]) => (
-                      <option key={k} value={k}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="text-[11px] font-bold text-slate-700 block mb-1.5">Select Payment Mode</label>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                    {MODE_CARDS.map(({ key, label, Icon }) => {
+                      const active = row.paymentMode === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => updateRow(idx, { paymentMode: key })}
+                          className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[11px] font-bold transition-all ${
+                            active
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                          }`}
+                        >
+                          <Icon size={15} />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
                 <div>
                   <label className="text-[11px] font-bold text-slate-700 block mb-1">Amount (₹)</label>
@@ -242,7 +252,7 @@ export default function JewelleryPaymentModal({
                     step="any"
                     value={row.amount}
                     onChange={(e) => updateRow(idx, { amount: Math.max(0, Number(e.target.value) || 0) })}
-                    className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white text-sm font-black text-slate-900"
+                    className="w-full h-11 px-3 rounded-xl border border-slate-300 bg-white text-base font-black text-slate-900"
                   />
                 </div>
               </div>

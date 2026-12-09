@@ -25,6 +25,8 @@ export interface JewelleryBtPrintPayload {
     tunch: number;
     fineWeight: number;
     labourAmount?: number;
+    labourRate?: number;
+    labourType?: string;
     labCharge?: number;
     customAmount?: number;
   }>;
@@ -82,6 +84,7 @@ function buildJewelleryEscPos(data: JewelleryBtPrintPayload): Uint8Array {
       pushText((data.shopName || "JEWELLERY STORE").toUpperCase());
       pushBytes(GS, 0x21, 0x00);
       pushBytes(ESC, 0x45, 0);
+      pushBytes(ESC, 0x61, 1);
     }
     if (cfg.showBusinessAddress && data.shopAddress) pushText(data.shopAddress);
     if (cfg.showMobile && data.shopPhone) pushText(`Ph: ${data.shopPhone}`);
@@ -143,9 +146,16 @@ function buildJewelleryEscPos(data: JewelleryBtPrintPayload): Uint8Array {
     }
     if (cfg.showFineWeight || cfg.showLabourAmount) {
       const f = cfg.showFineWeight ? `Fine Wt: ${it.fineWeight.toFixed(3)}g` : "";
-      const lab = cfg.showLabourAmount ? `Lab: Rs.${(it.labourAmount || 0).toFixed(0)}` : "";
+      const lab = cfg.showLabourAmount ? `Amount: Rs.${(it.labourAmount || 0).toFixed(0)}` : "";
       pushText(padLine(f, lab, width));
     }
+    const mRate = it.metalType === "GOLD"
+      ? `Rate: Rs.${data.goldRate}${data.goldRateUnit === "PER_10G" ? "/10g" : "/g"}`
+      : `Rate: Rs.${data.silverRate}${data.silverRateUnit === "PER_10G" ? "/10g" : "/kg"}`;
+    const lRate = cfg.showLabourRate
+      ? `Lab Rate: ${it.labourType === "PER_GRAM" ? `Rs.${it.labourRate ?? 0}/g` : it.labourType === "PERCENT" ? `${it.labourRate ?? 0}%` : `Rs.${it.labourRate ?? 0}`}`
+      : "";
+    pushText(padLine(mRate, lRate, width));
     if ((cfg.showLabourRate && (it.labCharge || 0) > 0) || (cfg.showItemAmount && (it.customAmount || 0) > 0)) {
       const lr = cfg.showLabourRate ? `Lab Rate: Rs.${(it.labCharge || 0).toFixed(0)}` : "";
       const ia = cfg.showItemAmount ? `Item Amt: Rs.${(it.customAmount || 0).toFixed(0)}` : "";

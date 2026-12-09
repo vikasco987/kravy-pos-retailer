@@ -160,8 +160,11 @@ export function generateJewelleryA4Pdf({
     y += 5;
   }
 
-  // Exchange Items Section
-  if (estimate.exchangeItems && estimate.exchangeItems.length > 0) {
+  // Exchange Items Section (only non-zero exchanges)
+  const validExchanges = (estimate.exchangeItems || []).filter(
+    (ex: any) => Number(ex.netWeight || 0) > 0 || Number(ex.exchangeValue || 0) > 0
+  );
+  if (validExchanges.length > 0) {
     ensureSpace(18);
     y += 2;
     doc.line(margin, y, pageWidth - margin, y);
@@ -172,7 +175,7 @@ export function generateJewelleryA4Pdf({
     y += 4;
     doc.setFontSize(8.5);
     doc.setFont("helvetica", "normal");
-    for (const ex of estimate.exchangeItems) {
+    for (const ex of validExchanges) {
       ensureSpace(7);
       doc.text(`${ex.itemName} (${ex.metalType})`.slice(0, 32), cols.item, y);
       doc.text(ex.netWeight.toFixed(3), cols.net, y, { align: "right" });
@@ -216,6 +219,16 @@ export function generateJewelleryA4Pdf({
     margin,
     y
   );
+
+  y += 14;
+  ensureSpace(16);
+  doc.setDrawColor(180, 130, 50);
+  doc.line(margin, y - 4, pageWidth - margin, y - 4);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.text("Thank You! Visit Again", margin, y + 2);
+  doc.setFont("helvetica", "bold");
+  doc.text("Authorized Signatory", pageWidth - margin, y + 2, { align: "right" });
 
   const safeName = (estimate.billNumber || "jewellery-estimate").replace(/[^a-zA-Z0-9_-]/g, "_");
   doc.save(`${safeName}.pdf`);
