@@ -158,13 +158,15 @@ export default function JewelleryPrintTemplate({
         <table className="w-full table-fixed border-collapse text-[8.5px] sm:text-[9.5px] mb-2">
           <thead>
             <tr className="border-y border-black bg-slate-50 font-bold leading-tight">
-              <th className="py-1 px-0.5 text-left w-[26%]">Item</th>
-              <th className="py-1 px-0.5 text-right w-[12%]">Gross Wt. (g)</th>
-              <th className="py-1 px-0.5 text-right w-[11%]">Less Wt. (g)</th>
-              <th className="py-1 px-0.5 text-right w-[12%]">Net Wt. (g)</th>
-              <th className="py-1 px-0.5 text-right w-[11%]">Tunch (%)</th>
-              <th className="py-1 px-0.5 text-right w-[13%]">Fine Wt. (g)</th>
-              <th className="py-1 px-0.5 text-right w-[15%]">Amount (₹)</th>
+              <th className="py-1 px-0.5 text-left w-[20%]">Item</th>
+              <th className="py-1 px-0.5 text-right w-[10%]">Gross Wt. (g)</th>
+              <th className="py-1 px-0.5 text-right w-[9%]">Less Wt. (g)</th>
+              <th className="py-1 px-0.5 text-right w-[10%]">Net Wt. (g)</th>
+              <th className="py-1 px-0.5 text-right w-[9%]">Tunch (%)</th>
+              <th className="py-1 px-0.5 text-right w-[10%]">Fine Wt. (g)</th>
+              <th className="py-1 px-0.5 text-right w-[11%]">Metal Rate</th>
+              <th className="py-1 px-0.5 text-right w-[10%]">Labour Rate</th>
+              <th className="py-1 px-0.5 text-right w-[11%]">Amount (₹)</th>
             </tr>
           </thead>
           <tbody>
@@ -178,7 +180,19 @@ export default function JewelleryPrintTemplate({
                 <td className="py-1 px-0.5 text-right">{it.netWeight.toFixed(3)}</td>
                 <td className="py-1 px-0.5 text-right">{it.tunch}%</td>
                 <td className="py-1 px-0.5 text-right font-bold">{it.fineWeight.toFixed(3)}</td>
-                <td className="py-1 px-0.5 text-right">₹{(it.labourAmount || 0).toFixed(0)}</td>
+                <td className="py-1 px-0.5 text-right">
+                  {it.metalType === "GOLD"
+                    ? `₹${estimate.goldRate}${estimate.goldRateUnit === "PER_10G" ? "/10g" : "/g"}`
+                    : `₹${estimate.silverRate}${estimate.silverRateUnit === "PER_10G" ? "/10g" : "/kg"}`}
+                </td>
+                <td className="py-1 px-0.5 text-right">
+                  {(it as any).labourType === "PER_GRAM"
+                    ? `₹${(it as any).labourRate ?? 0}/g`
+                    : (it as any).labourType === "PERCENT"
+                    ? `${(it as any).labourRate ?? 0}%`
+                    : `₹${(it as any).labourRate ?? 0}`}
+                </td>
+                <td className="py-1 px-0.5 text-right font-bold">₹{(it.labourAmount || 0).toFixed(0)}</td>
               </tr>
             ))}
           </tbody>

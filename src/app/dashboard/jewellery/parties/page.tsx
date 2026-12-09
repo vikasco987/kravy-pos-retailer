@@ -498,7 +498,7 @@ export default function JewelleryPartiesPage() {
                               </span>
                             </div>
                             <div className="text-[11px] text-slate-500 mt-0.5">
-                              {new Date(est.createdAt).toLocaleString("en-IN")} • {est.items?.length || 0} Item(s)
+                              {new Date(est.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} • {new Date(est.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })} • {est.items?.length || 0} Item(s)
                             </div>
                           </div>
                           <div className="text-right shrink-0">
@@ -579,7 +579,7 @@ export default function JewelleryPartiesPage() {
                         <div>
                           <div className="font-bold text-slate-900">{label}</div>
                           <div className="text-slate-500">
-                            {new Date(le.createdAt).toLocaleString("en-IN")}
+                            {new Date(le.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} • {new Date(le.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
                             {le.notes ? ` · ${le.notes}` : ""}
                           </div>
                         </div>

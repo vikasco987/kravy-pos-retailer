@@ -67,7 +67,7 @@ export default function JewelleryBill360Modal({ bill, onClose }: JewelleryBill36
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Created: {new Date(bill.createdAt).toLocaleString("en-IN")} • Customer: {bill.customerName || "Walk-in"}
+              Created: {new Date(bill.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} • {new Date(bill.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })} • Customer: {bill.customerName || "Walk-in"}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -158,7 +158,7 @@ export default function JewelleryBill360Modal({ bill, onClose }: JewelleryBill36
                   <span>₹{total.toFixed(2)}</span>
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">
-                  {new Date(bill.createdAt).toLocaleString("en-IN")}
+                  {new Date(bill.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} • {new Date(bill.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
                 </div>
               </div>
 
@@ -182,7 +182,7 @@ export default function JewelleryBill360Modal({ bill, onClose }: JewelleryBill36
                     </div>
                     <div className="text-[11px] text-slate-600 flex flex-wrap justify-between gap-2">
                       <span>
-                        {new Date(p.transactionDate).toLocaleString("en-IN")} · {p.receiptNumber}
+                        {new Date(p.transactionDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} • {new Date(p.transactionDate).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })} · {p.receiptNumber}
                         {p.referenceNumber ? ` · Ref: ${p.referenceNumber}` : ""}
                       </span>
                       <span className="font-bold flex items-center gap-1">
