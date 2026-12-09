@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import JewelleryBill360Modal from "@/components/jewellery/JewelleryBill360Modal";
 import {
   Users,
   Search,
@@ -35,6 +36,8 @@ export default function JewelleryPartiesPage() {
 
   // Selected Customer 360 Drawer
   const [selected, setSelected] = useState<any | null>(null);
+  const [expandedBillId, setExpandedBillId] = useState<string | null>(null);
+  const [bill360Target, setBill360Target] = useState<any | null>(null);
   const [tab, setTab] = useState<ProfileTab>("OVERVIEW");
 
   // Quick Jama / Payment inside Drawer
@@ -397,10 +400,10 @@ export default function JewelleryPartiesPage() {
             <div className="px-4 pt-2 border-b border-slate-200 flex gap-3">
               {(
                 [
-                  { id: "OVERVIEW", label: "Overview & Collect" },
-                  { id: "BILLS", label: `Bills (${selected.estimates?.length || 0})` },
-                  { id: "EXCHANGE", label: "Exchange History" },
-                  { id: "LEDGER", label: `Ledger (${selected.ledgerEntries?.length || 0})` },
+                  { id: "OVERVIEW", label: "Overview" },
+                  { id: "BILLS", label: `Bill History (${selected.estimates?.length || 0})` },
+                  { id: "EXCHANGE", label: "Gold/Silver Exchange" },
+                  { id: "LEDGER", label: `Money History (${selected.ledgerEntries?.length || 0})` },
                 ] as { id: ProfileTab; label: string }[]
               ).map((t) => (
                 <button
@@ -444,7 +447,7 @@ export default function JewelleryPartiesPage() {
                       required
                       value={txValue}
                       onChange={(e) => setTxValue(e.target.value)}
-                      placeholder="Amount / Weight"
+                      placeholder={txMetal === "CASH" ? "Amount (₹)" : "Weight (g)"}
                       className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs"
                     />
                   </div>
@@ -466,31 +469,95 @@ export default function JewelleryPartiesPage() {
                   </div>
                 </form>
               ) : tab === "BILLS" ? (
-                <div className="space-y-2">
-                  {(selected.estimates || []).map((est: any) => (
-                    <div key={est.id} className="border border-slate-200 rounded-xl p-3 flex justify-between items-center text-xs">
-                      <div>
-                        <div className="font-bold text-slate-900">{est.billNumber}</div>
-                        <div className="text-slate-500">{new Date(est.createdAt).toLocaleString("en-IN")}</div>
-                      </div>
-                      <div className="text-right">
-                        <div className="font-black">₹{Number(est.finalAmount || 0).toFixed(2)}</div>
-                        {Number(est.totalExchangeValue || 0) > 0 && (
-                          <div className="text-emerald-700 font-bold">Exch: -₹{Number(est.totalExchangeValue).toFixed(2)}</div>
+                <div className="space-y-2.5">
+                  {(selected.estimates || []).map((est: any) => {
+                    const total = Number(est.netPayableAmount || est.finalAmount || est.bakiCash || 0);
+                    const paid = Number(est.paidAmount || 0);
+                    const due = Number(est.remainingDue ?? Math.max(0, total - paid));
+                    const status = est.paymentStatus || (due <= 0.5 ? "PAID" : paid > 0 ? "PARTIAL" : "UNPAID");
+                    const isOpen = expandedBillId === est.id;
+                    const badgeCls =
+                      status === "PAID"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : status === "PARTIAL"
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-rose-100 text-rose-700";
+
+                    return (
+                      <div key={est.id} className="border border-slate-200 rounded-xl p-3 space-y-2 text-xs bg-white">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedBillId(isOpen ? null : est.id)}
+                          className="w-full text-left flex justify-between items-start gap-2"
+                        >
+                          <div>
+                            <div className="font-black text-slate-900 flex items-center gap-2 flex-wrap">
+                              {est.billNumber}
+                              <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${badgeCls}`}>
+                                {status === "PAID" ? "Paid" : status === "PARTIAL" ? "Partial" : "Due"}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {new Date(est.createdAt).toLocaleString("en-IN")} • {est.items?.length || 0} Item(s)
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="font-black text-slate-900">₹{total.toFixed(2)}</div>
+                            <div className="text-[10px] text-emerald-700 font-bold">Paid: ₹{paid.toFixed(2)}</div>
+                            {due > 0.5 && (
+                              <div className="text-[10px] text-rose-700 font-black">Due: ₹{due.toFixed(2)}</div>
+                            )}
+                          </div>
+                        </button>
+
+                        {isOpen && (
+                          <div className="pt-2 border-t border-slate-100 space-y-1.5 text-[11px]">
+                            <div className="font-bold text-slate-600 uppercase text-[10px]">Items in this Bill</div>
+                            {(est.items || []).length === 0 ? (
+                              <div className="text-slate-400">No item details recorded</div>
+                            ) : (
+                              (est.items || []).map((it: any, idx: number) => (
+                                <div key={idx} className="flex justify-between bg-slate-50 rounded-lg px-2.5 py-1.5">
+                                  <span>
+                                    <strong>{it.itemName}</strong> ({it.metalType}) • Net: {Number(it.netWeight || 0).toFixed(3)}g • Fine: {Number(it.fineWeight || 0).toFixed(3)}g
+                                  </span>
+                                  <span className="font-bold">₹{Number(it.labourAmount || 0).toFixed(0)}</span>
+                                </div>
+                              ))
+                            )}
+                            {Number(est.totalExchangeValue || 0) > 0 && (
+                              <div className="text-emerald-700 font-bold pt-1">
+                                Gold/Silver Exchange Credit: -₹{Number(est.totalExchangeValue).toFixed(2)}
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setBill360Target(est)}
+                              className="mt-2 w-full py-2 rounded-lg bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-800"
+                            >
+                              View Complete Bill 360° History
+                            </button>
+                          </div>
                         )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : tab === "EXCHANGE" ? (
                 <div className="space-y-2">
                   {(selected.estimates || [])
-                    .flatMap((e: any) => e.exchangeItems || [])
+                    .flatMap((e: any) =>
+                      (e.exchangeItems || []).map((ex: any) => ({ ...ex, billNumber: e.billNumber, billDate: e.createdAt }))
+                    )
+                    .filter((ex: any) => Number(ex.netWeight || 0) > 0 || Number(ex.exchangeValue || 0) > 0)
                     .map((ex: any) => (
-                      <div key={ex.id} className="border border-slate-200 rounded-xl p-3 flex justify-between text-xs">
+                      <div key={ex.id} className="border border-slate-200 rounded-xl p-3 flex justify-between text-xs bg-blue-50/40">
                         <div>
-                          <div className="font-bold">{ex.itemName} ({ex.metalType})</div>
-                          <div className="text-slate-500">Net: {Number(ex.netWeight).toFixed(3)}g · Fine: {Number(ex.fineWeight).toFixed(3)}g</div>
+                          <div className="font-bold text-slate-900">{ex.itemName} ({ex.metalType})</div>
+                          <div className="text-slate-500">
+                            Net: {Number(ex.netWeight).toFixed(3)}g · Fine: {Number(ex.fineWeight).toFixed(3)}g
+                            {ex.billNumber ? ` · Bill: ${ex.billNumber}` : ""}
+                          </div>
                         </div>
                         <div className="font-black text-emerald-700">-₹{Number(ex.exchangeValue).toFixed(2)}</div>
                       </div>
@@ -498,25 +565,39 @@ export default function JewelleryPartiesPage() {
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {(selected.ledgerEntries || []).map((le: any) => (
-                    <div key={le.id} className="border border-slate-200 rounded-xl p-3 flex justify-between text-xs">
-                      <div>
-                        <div className="font-bold">{le.transactionType} ({le.direction})</div>
-                        <div className="text-slate-500">{new Date(le.createdAt).toLocaleString("en-IN")}</div>
+                  {(selected.ledgerEntries || []).map((le: any) => {
+                    const label =
+                      le.transactionType === "ESTIMATE_DEBIT"
+                        ? "Bill Created (Amount Due Added)"
+                        : le.direction === "CREDIT"
+                        ? "Payment / Jama Received"
+                        : le.direction === "DEBIT"
+                        ? "Amount / Metal Given"
+                        : "Balance Adjusted";
+                    return (
+                      <div key={le.id} className="border border-slate-200 rounded-xl p-3 flex justify-between text-xs bg-white">
+                        <div>
+                          <div className="font-bold text-slate-900">{label}</div>
+                          <div className="text-slate-500">
+                            {new Date(le.createdAt).toLocaleString("en-IN")}
+                            {le.notes ? ` · ${le.notes}` : ""}
+                          </div>
+                        </div>
+                        <div className="text-right font-bold">
+                          {Number(le.goldWeight) > 0 && <div className="text-amber-700">{Number(le.goldWeight).toFixed(3)}g Gold</div>}
+                          {Number(le.silverWeight) > 0 && <div className="text-slate-700">{Number(le.silverWeight).toFixed(3)}g Silver</div>}
+                          {Number(le.cashAmount) > 0 && <div className="text-emerald-700">₹{Number(le.cashAmount).toFixed(2)}</div>}
+                        </div>
                       </div>
-                      <div className="text-right font-bold">
-                        {Number(le.goldWeight) > 0 && <div>{le.goldWeight}g Au</div>}
-                        {Number(le.silverWeight) > 0 && <div>{le.silverWeight}g Ag</div>}
-                        {Number(le.cashAmount) > 0 && <div>₹{le.cashAmount}</div>}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
           </div>
         </div>
       )}
+      <JewelleryBill360Modal bill={bill360Target} onClose={() => setBill360Target(null)} />
     </div>
   );
 }

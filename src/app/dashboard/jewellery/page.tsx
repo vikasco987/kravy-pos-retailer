@@ -705,8 +705,6 @@ export default function JewelleryEstimatePage() {
               <th className="py-2 text-center">Tunch<br />(%)</th>
               <th className="py-2 text-center">Fine<br />Wt. (g)</th>
               <th className="py-2 text-center">Labour</th>
-              <th className="py-2 text-center">Labour<br />Amt.</th>
-              <th className="py-2 text-center">Labour<br />Rate</th>
               <th className="py-2 text-center">Amount</th>
               <th className="py-2"></th>
             </tr>
@@ -841,24 +839,6 @@ export default function JewelleryEstimatePage() {
                     />
                   </td>
                   <td className="py-2 px-2 text-right font-mono font-bold">₹{calc.labourAmount.toFixed(2)}</td>
-                  <td className="py-2 px-1">
-                    <input
-                      type="number"
-                      min="0"
-                      value={it.labCharge || 0}
-                      onChange={(e) => updateItem(idx, { labCharge: Number(e.target.value) })}
-                      className="w-16 px-2 py-1.5 rounded-lg border border-slate-200 text-right font-mono"
-                    />
-                  </td>
-                  <td className="py-2 px-1">
-                    <input
-                      type="number"
-                      min="0"
-                      value={it.customAmount || 0}
-                      onChange={(e) => updateItem(idx, { customAmount: Number(e.target.value) })}
-                      className="w-16 px-2 py-1.5 rounded-lg border border-slate-200 text-right font-mono"
-                    />
-                  </td>
                   <td className="py-2 pl-1">
                     {items.length > 1 && (
                       <button

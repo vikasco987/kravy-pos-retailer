@@ -25,11 +25,16 @@ export default function ErrorBoundary({
           Oops! Something went wrong.
         </h1>
         
-        <p className="text-slate-500 dark:text-slate-400 mb-8 leading-relaxed">
+        <p className="text-slate-500 dark:text-slate-400 mb-4 leading-relaxed">
           {error?.message?.includes("fetch") || error?.message?.includes("network") 
             ? "We lost connection to the server. This usually happens if your device went to sleep or your network dropped."
             : "An unexpected error occurred while rendering this page."}
         </p>
+        {error?.message && (
+          <div className="mb-6 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs font-mono text-rose-700 dark:text-rose-300 text-left break-words">
+            {error.message}
+          </div>
+        )}
         
         <button
           onClick={() => window.location.reload()}
