@@ -1151,8 +1151,9 @@ model JewellerySettings {
   silverRate      Float    @default(0)
   silverRateUnit  String   @default("PER_KG")  // "PER_10G" | "PER_KG"
   weightPrecision Int      @default(3)
-  defaultPaper    String   @default("A5")      // "58mm" | "80mm" | "A5" | "A4"
-  updatedAt       DateTime @updatedAt
+  defaultPaper      String   @default("A5")      // "58mm" | "80mm" | "A5" | "A4"
+  printSettingsJson String?
+  updatedAt         DateTime @updatedAt
   createdAt       DateTime @default(now())
 }
 

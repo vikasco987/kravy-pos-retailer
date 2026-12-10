@@ -50,6 +50,7 @@ export async function PUT(req: NextRequest) {
       silverRateUnit,
       weightPrecision,
       defaultPaper,
+      printSettingsJson,
     } = body;
 
     const updated = await prisma.jewellerySettings.upsert({
@@ -63,6 +64,7 @@ export async function PUT(req: NextRequest) {
           weightPrecision: Math.min(4, Math.max(2, Number(weightPrecision) || 3)),
         }),
         ...(defaultPaper && { defaultPaper }),
+        ...(printSettingsJson !== undefined && { printSettingsJson: String(printSettingsJson) }),
       },
       create: {
         clerkUserId,

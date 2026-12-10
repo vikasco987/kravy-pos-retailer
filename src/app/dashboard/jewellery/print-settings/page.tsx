@@ -73,6 +73,16 @@ export default function JewelleryPrintSettingsPage() {
 
   useEffect(() => {
     setSettings(loadJewelleryPrintSettings());
+    fetch("/api/jewellery/settings")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.printSettingsJson) {
+          const parsed = { ...DEFAULT_JEWELLERY_PRINT_SETTINGS, ...JSON.parse(d.printSettingsJson) };
+          setSettings(parsed);
+          saveJewelleryPrintSettings(parsed);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const toggle = (key: keyof JewelleryPrintSettings) => {
@@ -80,16 +90,30 @@ export default function JewelleryPrintSettingsPage() {
     setDirty(true);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     saveJewelleryPrintSettings(settings);
+    try {
+      await fetch("/api/jewellery/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ printSettingsJson: JSON.stringify(settings) }),
+      });
+    } catch {}
     setDirty(false);
     toast.success("Jewellery print settings saved");
   };
 
-  const handleReset = () => {
+  const handleReset = async () => {
     if (!confirm("Reset all Jewellery print settings to default (all ON)?")) return;
     setSettings(DEFAULT_JEWELLERY_PRINT_SETTINGS);
     saveJewelleryPrintSettings(DEFAULT_JEWELLERY_PRINT_SETTINGS);
+    try {
+      await fetch("/api/jewellery/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ printSettingsJson: JSON.stringify(DEFAULT_JEWELLERY_PRINT_SETTINGS) }),
+      });
+    } catch {}
     setDirty(false);
     toast.success("Reset to default settings");
   };

@@ -2,6 +2,7 @@
 
 import React from "react";
 import { loadJewelleryTaxSettings, calculateJewelleryGst } from "@/lib/jewellery/tax-settings";
+import { loadJewelleryPrintSettings } from "@/lib/jewellery/print-settings";
 
 interface JewelleryPrintProps {
   shopName: string;
@@ -83,6 +84,7 @@ export default function JewelleryPrintTemplate({
   const timeStr = dt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 
   const taxSettings = typeof window !== "undefined" ? loadJewelleryTaxSettings() : null;
+  const printCfg = typeof window !== "undefined" ? loadJewelleryPrintSettings() : null;
   const gstInfo = taxSettings?.gstEnabled
     ? calculateJewelleryGst(estimate.bakiCash, taxSettings.defaultGstPercent, taxSettings.gstMode)
     : null;
