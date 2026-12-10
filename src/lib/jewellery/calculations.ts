@@ -6,7 +6,7 @@
 
 export type MetalType = "GOLD" | "SILVER";
 export type RateUnit = "PER_10G" | "PER_KG";
-export type LabourType = "PER_GRAM" | "FIXED" | "PERCENT";
+export type LabourType = "PER_GRAM" | "PER_10G" | "FIXED" | "PERCENT";
 
 export interface JewelleryRateConfig {
   goldRate: number;
@@ -120,6 +120,17 @@ export function getRatePerGram(rate: number, unit: RateUnit): number {
   return unit === "PER_KG" ? rate / 1000 : rate / 10;
 }
 
+export function validateJewelleryItemInput(input: JewelleryItemInput): string | null {
+  const lRate = Number(input.labourRate);
+  if (Number.isNaN(lRate) || lRate < 0) {
+    return `Invalid labour rate (${input.labourRate}) for "${input.itemName || "item"}": cannot be negative.`;
+  }
+  if (input.labourType === "PERCENT" && lRate > 100) {
+    return `Invalid labour percentage (${lRate}%) for "${input.itemName || "item"}": must be between 0% and 100%.`;
+  }
+  return null;
+}
+
 export function calculateJewelleryItem(
   input: JewelleryItemInput,
   rates: JewelleryRateConfig
@@ -147,7 +158,9 @@ export function calculateJewelleryItem(
   let labourAmount = 0;
   const lRate = Math.max(0, Number(input.labourRate) || 0);
   if (input.labourType === "PER_GRAM") {
-    labourAmount = roundTo(netWeight * lRate, 2);
+    labourAmount = roundTo(fineWeight * lRate, 2);
+  } else if (input.labourType === "PER_10G") {
+    labourAmount = roundTo((fineWeight / 10) * lRate, 2);
   } else if (input.labourType === "FIXED") {
     labourAmount = roundTo(lRate, 2);
   } else if (input.labourType === "PERCENT") {

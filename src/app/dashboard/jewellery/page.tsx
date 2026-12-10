@@ -21,6 +21,7 @@ import {
   calculateEstimateSummary,
   calculateExchangeItem,
   parseLessExpression,
+  validateJewelleryItemInput,
   JewelleryItemInput,
   JewelleryExchangeInput,
   JewelleryRateConfig,
@@ -330,6 +331,13 @@ export default function JewelleryEstimatePage() {
       toast.error("Customer name is required");
       return;
     }
+    for (const it of items) {
+      const err = validateJewelleryItemInput(it);
+      if (err) {
+        toast.error(err);
+        return;
+      }
+    }
     setSaving(true);
     try {
       const res = await fetch("/api/jewellery/estimates", {
@@ -447,6 +455,13 @@ export default function JewelleryEstimatePage() {
     if (!hasValidItem) {
       toast.error("Please add at least one jewellery item");
       return;
+    }
+    for (const it of items) {
+      const err = validateJewelleryItemInput(it);
+      if (err) {
+        toast.error(err);
+        return;
+      }
     }
 
     const payable = Math.max(0, Math.round(Number(savedEstimate?.netPayableAmount ?? summary.bakiCash ?? 0) * 100) / 100);
@@ -2077,18 +2092,36 @@ export default function JewelleryEstimatePage() {
                     onChange={(e) => updateItem(mobileEditIdx, { labourType: e.target.value as LabourType })}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold bg-white"
                   >
-                    <option value="PER_GRAM">Per Gram (/g)</option>
+                    <option value="PER_GRAM">Per Gram (₹/g)</option>
+                    <option value="PER_10G">Per 10 Gram (₹/10g)</option>
                     <option value="FIXED">Fixed (₹)</option>
                     <option value="PERCENT">Percent (%)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Labour Rate</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    {items[mobileEditIdx].labourType === "PERCENT"
+                      ? "Labour Percentage (%)"
+                      : items[mobileEditIdx].labourType === "PER_10G"
+                      ? "Labour Rate (₹/10g)"
+                      : items[mobileEditIdx].labourType === "FIXED"
+                      ? "Fixed Labour (₹)"
+                      : "Labour Rate (₹/g)"}
+                  </label>
                   <input
                     type="number"
+                    min={0}
+                    max={items[mobileEditIdx].labourType === "PERCENT" ? 100 : undefined}
                     step="0.01"
                     value={items[mobileEditIdx].labourRate}
-                    onChange={(e) => updateItem(mobileEditIdx, { labourRate: Number(e.target.value) })}
+                    onChange={(e) => {
+                      let val = Math.max(0, Number(e.target.value) || 0);
+                      if (items[mobileEditIdx].labourType === "PERCENT" && val > 100) {
+                        toast.error("Labour percentage cannot exceed 100%");
+                        val = 100;
+                      }
+                      updateItem(mobileEditIdx, { labourRate: val });
+                    }}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
                   />
                 </div>
@@ -2113,11 +2146,25 @@ export default function JewelleryEstimatePage() {
                   />
                 </div>
               </div>
-              <div className="bg-slate-100 rounded-xl p-3 flex justify-between items-center">
-                <span className="text-xs font-bold text-slate-600">Calculated Labour Amount</span>
-                <span className="text-base font-black text-slate-900">
-                  ₹{(calculatedItems[mobileEditIdx]?.labourAmount || 0).toFixed(2)}
-                </span>
+              <div className="bg-slate-100 rounded-xl p-3 space-y-1.5 text-xs">
+                <div className="flex justify-between text-slate-600">
+                  <span>Net Weight / Fine Weight</span>
+                  <span className="font-bold text-slate-800">
+                    {(calculatedItems[mobileEditIdx]?.netWeight || 0).toFixed(3)} g / {(calculatedItems[mobileEditIdx]?.fineWeight || 0).toFixed(3)} g
+                  </span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Metal Value (@ ₹{(calculatedItems[mobileEditIdx]?.ratePerGram || 0).toFixed(2)}/g)</span>
+                  <span className="font-bold text-slate-800">
+                    ₹{(calculatedItems[mobileEditIdx]?.metalAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center pt-1.5 border-t border-slate-200">
+                  <span className="font-bold text-slate-700">Calculated Labour Amount</span>
+                  <span className="text-base font-black text-slate-900">
+                    ₹{(calculatedItems[mobileEditIdx]?.labourAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
               </div>
             </div>
           </div>

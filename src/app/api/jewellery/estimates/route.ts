@@ -4,6 +4,7 @@ import { requireJewelleryAccess } from "@/lib/jewellery/auth-guard";
 import {
   calculateJewelleryItem,
   calculateEstimateSummary,
+  validateJewelleryItemInput,
   calculateJamaEntry,
   calculateExchangeItem,
   roundTo,
@@ -105,6 +106,13 @@ export async function POST(req: NextRequest) {
       silverRateUnit: silverRateUnit || "PER_KG",
       weightPrecision: Number(weightPrecision) || 3,
     };
+
+    for (const it of items) {
+      const err = validateJewelleryItemInput(it);
+      if (err) {
+        return NextResponse.json({ error: err }, { status: 400 });
+      }
+    }
 
     const calculatedItems = items.map((it: any) =>
       calculateJewelleryItem(

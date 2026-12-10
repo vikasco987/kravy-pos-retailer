@@ -38,6 +38,41 @@ model RolePermission {
   updatedAt    DateTime @updatedAt
 }
 
+model TenantDeletePolicy {
+  id                          String   @id @default(auto()) @map("_id") @db.ObjectId
+  businessOwnerId             String
+  roleName                    String
+  permissions                 String[]
+  requireApprovalForFinalCancel Boolean @default(false)
+  updatedAt                   DateTime @updatedAt
+
+  @@unique([businessOwnerId, roleName])
+  @@index([businessOwnerId])
+}
+
+model TenantDeleteAudit {
+  id                  String    @id @default(auto()) @map("_id") @db.ObjectId
+  businessOwnerId     String
+  userId              String
+  userName            String?
+  userRole            String
+  recordId            String
+  recordType          String
+  recordName          String
+  action              String
+  reason              String
+  previousStatus      String?
+  newStatus           String?
+  approvalStatus      String    @default("NONE") // NONE | PENDING | APPROVED | REJECTED
+  approvedBy          String?
+  approvedAt          DateTime?
+  financialImpactJson String?
+  createdAt           DateTime  @default(now())
+
+  @@index([businessOwnerId, createdAt])
+  @@index([businessOwnerId, approvalStatus])
+}
+
 //////////////////////////////////////////////////
 // CATEGORY
 //////////////////////////////////////////////////
