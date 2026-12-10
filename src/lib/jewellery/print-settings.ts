@@ -20,6 +20,7 @@ export interface JewelleryPrintSettings {
   showNetWeight: boolean;
   showTunch: boolean;
   showFineWeight: boolean;
+  showMetalRate: boolean;
   showLabourAmount: boolean;
   showLabourRate: boolean;
   showItemAmount: boolean;
@@ -56,6 +57,7 @@ export const DEFAULT_JEWELLERY_PRINT_SETTINGS: JewelleryPrintSettings = {
   showNetWeight: true,
   showTunch: true,
   showFineWeight: true,
+  showMetalRate: true,
   showLabourAmount: true,
   showLabourRate: true,
   showItemAmount: true,

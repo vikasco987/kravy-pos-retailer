@@ -157,22 +157,28 @@ export default function JewelleryPrintTemplate({
                 <span>Tunch: {it.tunch}%</span>
                 <span className="font-semibold text-black">Fine Wt.: {it.fineWeight.toFixed(3)}g</span>
               </div>
-              <div className="flex flex-wrap justify-between gap-x-2 text-[9px] text-slate-700">
-                <span>
-                  Metal Rate:{" "}
-                  {it.metalType === "GOLD"
-                    ? `₹${estimate.goldRate}${estimate.goldRateUnit === "PER_10G" ? "/10g" : "/g"}`
-                    : `₹${estimate.silverRate}${estimate.silverRateUnit === "PER_10G" ? "/10g" : "/kg"}`}
-                </span>
-                <span>
-                  Labour Rate:{" "}
-                  {(it as any).labourType === "PER_GRAM"
-                    ? `₹${(it as any).labourRate ?? 0}/g`
-                    : (it as any).labourType === "PERCENT"
-                    ? `${(it as any).labourRate ?? 0}%`
-                    : `₹${(it as any).labourRate ?? 0}`}
-                </span>
-              </div>
+              {(printCfg?.showMetalRate !== false || printCfg?.showLabourRate !== false) && (
+                <div className="flex flex-wrap justify-between gap-x-2 text-[9px] text-slate-700">
+                  {printCfg?.showMetalRate !== false && (
+                    <span>
+                      Metal Rate:{" "}
+                      {it.metalType === "GOLD"
+                        ? `₹${estimate.goldRate}${estimate.goldRateUnit === "PER_10G" ? "/10g" : "/g"}`
+                        : `₹${estimate.silverRate}${estimate.silverRateUnit === "PER_10G" ? "/10g" : "/kg"}`}
+                    </span>
+                  )}
+                  {printCfg?.showLabourRate !== false && (
+                    <span>
+                      Labour Rate:{" "}
+                      {(it as any).labourType === "PER_GRAM"
+                        ? `₹${(it as any).labourRate ?? 0}/g`
+                        : (it as any).labourType === "PERCENT"
+                        ? `${(it as any).labourRate ?? 0}%`
+                        : `₹${(it as any).labourRate ?? 0}`}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           ))}
       </div>
@@ -186,8 +192,8 @@ export default function JewelleryPrintTemplate({
               <th className="py-1 px-0.5 text-right w-[10%]">Net Wt. (g)</th>
               <th className="py-1 px-0.5 text-right w-[9%]">Tunch (%)</th>
               <th className="py-1 px-0.5 text-right w-[10%]">Fine Wt. (g)</th>
-              <th className="py-1 px-0.5 text-right w-[11%]">Metal Rate</th>
-              <th className="py-1 px-0.5 text-right w-[10%]">Labour Rate</th>
+              {printCfg?.showMetalRate !== false && <th className="py-1 px-0.5 text-right w-[11%]">Metal Rate</th>}
+              {printCfg?.showLabourRate !== false && <th className="py-1 px-0.5 text-right w-[10%]">Labour Rate</th>}
               <th className="py-1 px-0.5 text-right w-[11%]">Amount (₹)</th>
             </tr>
           </thead>
@@ -202,18 +208,22 @@ export default function JewelleryPrintTemplate({
                 <td className="py-1 px-0.5 text-right">{it.netWeight.toFixed(3)}</td>
                 <td className="py-1 px-0.5 text-right">{it.tunch}%</td>
                 <td className="py-1 px-0.5 text-right font-bold">{it.fineWeight.toFixed(3)}</td>
-                <td className="py-1 px-0.5 text-right">
-                  {it.metalType === "GOLD"
-                    ? `₹${estimate.goldRate}${estimate.goldRateUnit === "PER_10G" ? "/10g" : "/g"}`
-                    : `₹${estimate.silverRate}${estimate.silverRateUnit === "PER_10G" ? "/10g" : "/kg"}`}
-                </td>
-                <td className="py-1 px-0.5 text-right">
-                  {(it as any).labourType === "PER_GRAM"
-                    ? `₹${(it as any).labourRate ?? 0}/g`
-                    : (it as any).labourType === "PERCENT"
-                    ? `${(it as any).labourRate ?? 0}%`
-                    : `₹${(it as any).labourRate ?? 0}`}
-                </td>
+                {printCfg?.showMetalRate !== false && (
+                  <td className="py-1 px-0.5 text-right">
+                    {it.metalType === "GOLD"
+                      ? `₹${estimate.goldRate}${estimate.goldRateUnit === "PER_10G" ? "/10g" : "/g"}`
+                      : `₹${estimate.silverRate}${estimate.silverRateUnit === "PER_10G" ? "/10g" : "/kg"}`}
+                  </td>
+                )}
+                {printCfg?.showLabourRate !== false && (
+                  <td className="py-1 px-0.5 text-right">
+                    {(it as any).labourType === "PER_GRAM"
+                      ? `₹${(it as any).labourRate ?? 0}/g`
+                      : (it as any).labourType === "PERCENT"
+                      ? `${(it as any).labourRate ?? 0}%`
+                      : `₹${(it as any).labourRate ?? 0}`}
+                  </td>
+                )}
                 <td className="py-1 px-0.5 text-right font-bold">₹{(it.labourAmount || 0).toFixed(0)}</td>
               </tr>
             ))}

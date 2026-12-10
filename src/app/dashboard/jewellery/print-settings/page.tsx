@@ -47,6 +47,7 @@ const GROUPS: { title: string; items: { key: keyof JewelleryPrintSettings; label
       { key: "showNetWeight", label: "Show Net Weight" },
       { key: "showTunch", label: "Show Tunch (%)" },
       { key: "showFineWeight", label: "Show Fine Weight" },
+      { key: "showMetalRate", label: "Show Metal Rate" },
       { key: "showLabourAmount", label: "Show Labour Amount" },
       { key: "showLabourRate", label: "Show Labour Rate" },
       { key: "showItemAmount", label: "Show Item Amount" },
