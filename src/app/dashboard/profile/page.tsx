@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import BusinessProfile from "./BusinessProfile";
+import ReceiptFeatureCards from "@/components/profile/ReceiptFeatureCards";
 import ProfileEmpty from "./empty";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -95,6 +96,7 @@ export default function Page() {
           }}
           isNew={isCreatingNew}
         />
+        <ReceiptFeatureCards />
       </div>
     );
   }
@@ -149,6 +151,7 @@ export default function Page() {
           data={profiles[0]}
           onProfileUpdated={fetchProfiles}
         />
+        <ReceiptFeatureCards />
       </div>
     );
   }
@@ -210,6 +213,7 @@ export default function Page() {
             <p className="text-xs text-slate-500 text-center mt-1">Create another profile</p>
           </Card>
         </div>
+        <ReceiptFeatureCards />
       </div>
     </div>
   );

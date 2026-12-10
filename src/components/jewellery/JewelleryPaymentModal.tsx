@@ -155,7 +155,7 @@ export default function JewelleryPaymentModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-[1px] flex items-end sm:items-start sm:pt-[8vh] justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-[1px] flex items-end sm:items-start sm:pt-[8vh] justify-center p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

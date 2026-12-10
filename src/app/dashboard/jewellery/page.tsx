@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, Printer, Settings, Save, RefreshCw, Download, ChevronDown, Wallet, Coins, Bluetooth, ScanLine, Minus, CheckCircle2 } from "lucide-react";
+import { Plus, Trash2, Printer, Settings, Save, RefreshCw, Download, ChevronDown, Wallet, Coins, Bluetooth, ScanLine, Minus, CheckCircle2, ArrowLeft } from "lucide-react";
 import {
   ensurePrinterConnected,
   disconnectPrinter,
@@ -452,7 +452,25 @@ export default function JewelleryEstimatePage() {
     <div id="jewellery-page-root" className="p-0 md:p-6 pb-24 md:pb-8 w-full min-w-0 space-y-3 md:space-y-5 print:p-0 print:pb-0 print:max-w-none print:space-y-0">
       <div className="space-y-3 md:space-y-5 print:hidden">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="pl-12 md:pl-0">
+        <div className="pl-12 md:pl-0 flex items-center gap-2">
+          <button
+            type="button"
+            title="Back to Menu"
+            aria-label="Back to Menu"
+            onClick={() => {
+              const hasUnsaved =
+                !savedEstimate &&
+                (items.some((it) => it.itemName.trim() !== "" || it.grossWeight > 0) ||
+                  customerName.trim() !== "");
+              if (hasUnsaved && !window.confirm("You have unsaved changes. Are you sure you want to leave?")) {
+                return;
+              }
+              window.location.href = "/dashboard/jewellery/select";
+            }}
+            className="w-8 h-8 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 shrink-0"
+          >
+            <ArrowLeft size={16} />
+          </button>
           <h1 className="text-xl md:text-2xl font-black text-slate-900">Jewellery Rough Estimate</h1>
         </div>
         <a
