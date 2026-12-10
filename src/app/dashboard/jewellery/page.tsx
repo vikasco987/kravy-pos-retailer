@@ -10,6 +10,7 @@ import {
   getConnectedPrinterName,
 } from "@/lib/web-bluetooth";
 import { printJewelleryBluetooth } from "@/lib/jewellery/bluetooth-print";
+import { loadJewelleryPrintSettings } from "@/lib/jewellery/print-settings";
 import { loadJewelleryTaxSettings, calculateJewelleryGst } from "@/lib/jewellery/tax-settings";
 import { loadCustomerFormSettings, saveCustomerFormSettings, JewelleryCustomerFormSettings } from "@/lib/jewellery/customer-form-settings";
 import { parseGstinDetails, INDIAN_STATE_CODES } from "@/lib/jewellery/gstin-utils";
@@ -28,7 +29,9 @@ import {
   ExchangeRateUnit,
 } from "@/lib/jewellery/calculations";
 import JewelleryPrintTemplate from "@/components/jewellery/JewelleryPrintTemplate";
-import JewelleryPaymentModal from "@/components/jewellery/JewelleryPaymentModal";
+import type { PaymentEntryDraft } from "@/components/jewellery/JewelleryPaymentModal";
+import JewelleryInlinePayment, { InlinePaymentMode } from "@/components/jewellery/JewelleryInlinePayment";
+import JewelleryBillSuccessModal, { JewelleryBillSuccessData } from "@/components/jewellery/JewelleryBillSuccessModal";
 import { useProfileCache } from "@/hooks/useProfileCache";
 
 export default function JewelleryEstimatePage() {
@@ -43,6 +46,7 @@ export default function JewelleryEstimatePage() {
 
   const [partyId, setPartyId] = useState("");
   const [parties, setParties] = useState<any[]>([]);
+  const [loadingPartyBalance, setLoadingPartyBalance] = useState(false);
   const [partySearch, setPartySearch] = useState("");
   const [savedItems, setSavedItems] = useState<any[]>([]);
   const [exchangeItems, setExchangeItems] = useState<JewelleryExchangeInput[]>([]);
@@ -51,8 +55,17 @@ export default function JewelleryEstimatePage() {
   const [pastBillsLoading, setPastBillsLoading] = useState(false);
   const [pastBillsSearch, setPastBillsSearch] = useState("");
   const [showRatesModal, setShowRatesModal] = useState(false);
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [showPaymentSetupModal, setShowPaymentSetupModal] = useState(false);
   const [showPrintSuccessModal, setShowPrintSuccessModal] = useState(false);
+  const [selectedPaymentMode, setSelectedPaymentMode] = useState<InlinePaymentMode>("CASH");
+  const [inlineReceivedAmount, setInlineReceivedAmount] = useState<number>(0);
+  const [splitEntries, setSplitEntries] = useState<PaymentEntryDraft[]>([]);
+  const [finalizingBill, setFinalizingBill] = useState(false);
+  const [retryingPrint, setRetryingPrint] = useState(false);
+  const [billSuccessData, setBillSuccessData] = useState<JewelleryBillSuccessData | null>(null);
+  const [billIdempotencyKey, setBillIdempotencyKey] = useState(
+    () => `jwl-bill-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
   const [custFormSettings, setCustFormSettings] = useState<JewelleryCustomerFormSettings>(() => loadCustomerFormSettings());
   const [showCustSettings, setShowCustSettings] = useState(false);
   const [newCustType, setNewCustType] = useState<"INDIVIDUAL" | "BUSINESS">("INDIVIDUAL");
@@ -146,7 +159,7 @@ export default function JewelleryEstimatePage() {
       })
       .catch(() => {});
 
-    fetch("/api/parties")
+    fetch("/api/jewellery/parties")
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => setParties(Array.isArray(data) ? data : data?.parties || []))
       .catch(() => {});
@@ -181,6 +194,9 @@ export default function JewelleryEstimatePage() {
 
   const handleSelectParty = async (pid: string) => {
     setPartyId(pid);
+    setJamaGoldWeight(0);
+    setJamaSilverWeight(0);
+    setCashJama(0);
     if (!pid) {
       setOldGoldBalance(0);
       setOldSilverBalance(0);
@@ -191,16 +207,25 @@ export default function JewelleryEstimatePage() {
     if (found) {
       setCustomerName(found.name || "");
       setCustomerPhone(found.phone || "");
+      setOldGoldBalance(Number(found.goldBaki ?? 0));
+      setOldSilverBalance(Number(found.silverBaki ?? 0));
+      setOldCashBalance(Number(found.cashBaki ?? 0));
     }
+    setLoadingPartyBalance(true);
     try {
       const res = await fetch(`/api/jewellery/ledger?partyId=${pid}`);
-      if (res.ok) {
-        const data = await res.json();
-        setOldGoldBalance(data.balances?.goldBalance ?? 0);
-        setOldSilverBalance(data.balances?.silverBalance ?? 0);
-        setOldCashBalance(data.balances?.cashBalance ?? 0);
+      if (!res.ok) {
+        throw new Error("Failed to fetch customer balance");
       }
-    } catch {}
+      const data = await res.json();
+      setOldGoldBalance(Number(data.balances?.goldBalance ?? 0));
+      setOldSilverBalance(Number(data.balances?.silverBalance ?? 0));
+      setOldCashBalance(Number(data.balances?.cashBalance ?? 0));
+    } catch {
+      toast.error("Could not refresh latest customer balance");
+    } finally {
+      setLoadingPartyBalance(false);
+    }
   };
 
   const handleSaveMasterItem = async (it: JewelleryItemInput) => {
@@ -337,6 +362,210 @@ export default function JewelleryEstimatePage() {
       toast.error("Network error");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleResetForNewBill = () => {
+    setItems([
+      {
+        itemName: "",
+        metalType: "GOLD",
+        grossWeight: 0,
+        lessWeight: 0,
+        tunch: 91.6,
+        labourType: "PER_GRAM",
+        labourRate: 0,
+        labCharge: 0,
+        customAmount: 0,
+      },
+    ]);
+    setExchangeItems([]);
+    setPartyId("");
+    setCustomerName("");
+    setCustomerPhone("");
+    setOldGoldBalance(0);
+    setOldSilverBalance(0);
+    setOldCashBalance(0);
+    setJamaGoldWeight(0);
+    setJamaSilverWeight(0);
+    setCashJama(0);
+    setNotes("");
+    setSavedEstimate(null);
+    setSelectedPaymentMode("CASH");
+    setInlineReceivedAmount(0);
+    setSplitEntries([]);
+    setBillSuccessData(null);
+    setBillIdempotencyKey(`jwl-bill-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  };
+
+  const attemptFinalBillPrint = async (estimateObj: any): Promise<{ status: "SUCCESS" | "FAILED" | "SKIPPED"; error?: string }> => {
+    const savedPrintCfg = loadJewelleryPrintSettings();
+    const btWidth = savedPrintCfg?.defaultPaperSize === "80mm" || paperSize === "80mm" ? "80mm" : "58mm";
+    if (!isPrinterConnected("bill")) {
+      return {
+        status: "FAILED",
+        error: `Bluetooth printer not connected for ${btWidth === "80mm" ? "3-Inch (80mm)" : "2-Inch (58mm)"} print. Please connect your printer and click Retry Print.`,
+      };
+    }
+    try {
+      await printJewelleryBluetooth({
+        shopName: profile?.businessName || "Jewellery Store",
+        shopAddress: [profile?.businessAddress || profile?.address, profile?.city, profile?.state, profile?.pincode].filter(Boolean).join(", "),
+        shopPhone: profile?.contactPersonPhone || profile?.phone || profile?.phoneNumber || profile?.mobile,
+        paperWidth: btWidth,
+        isFinalBill: true,
+        billNumber: estimateObj?.billNumber || "JWL/BILL",
+        createdAt: estimateObj?.createdAt,
+        customerName: customerName || "Walk-in Customer",
+        customerPhone,
+        ...rates,
+        ...summary,
+        items: calculatedItems,
+        oldGoldBalance,
+        oldSilverBalance,
+        oldCashBalance,
+        jamaGoldWeight,
+        jamaSilverWeight,
+        cashJama,
+        paidAmount: estimateObj?.paidAmount,
+        remainingDue: estimateObj?.remainingDue,
+        paymentStatus: estimateObj?.paymentStatus,
+      });
+      return { status: "SUCCESS" };
+    } catch (err: any) {
+      return { status: "FAILED", error: err?.message || "Bluetooth print failed" };
+    }
+  };
+
+  const handleCreateAndPrintFinalBill = async (shouldPrint: boolean = true) => {
+    if (finalizingBill) return;
+    if (!customerName.trim()) {
+      toast.error("Customer name is required");
+      return;
+    }
+    const hasValidItem = items.some((it) => it.itemName.trim() !== "" || Number(it.grossWeight) > 0);
+    if (!hasValidItem) {
+      toast.error("Please add at least one jewellery item");
+      return;
+    }
+
+    const payable = Math.max(0, Math.round(Number(savedEstimate?.netPayableAmount ?? summary.bakiCash ?? 0) * 100) / 100);
+    let paymentsToSave: PaymentEntryDraft[] = [];
+    let paymentModeLabel = "Due";
+
+    if (selectedPaymentMode === "DUE") {
+      paymentsToSave = [];
+      paymentModeLabel = "Due (Unpaid)";
+    } else if (selectedPaymentMode === "SPLIT") {
+      paymentsToSave = splitEntries.filter((e) => Number(e.amount) > 0);
+      if (paymentsToSave.length === 0) {
+        toast.error("Please configure split payment amounts");
+        return;
+      }
+      paymentModeLabel = "Split Payment";
+    } else {
+      const amt = Math.max(0, Number(inlineReceivedAmount) || 0);
+      if (amt < 0) {
+        toast.error("Payment amount cannot be negative");
+        return;
+      }
+      if (amt > payable + 0.5 && payable > 0) {
+        toast.error(`Received amount (₹${amt.toLocaleString("en-IN")}) cannot exceed Final Bill (₹${payable.toLocaleString("en-IN")})`);
+        return;
+      }
+      if (amt > 0) {
+        paymentsToSave = [
+          {
+            paymentMode: selectedPaymentMode,
+            amount: amt,
+            referenceNumber: "",
+            bankName: "",
+            chequeNumber: "",
+            notes: "",
+          },
+        ];
+      }
+      paymentModeLabel = selectedPaymentMode.replace("_", " ");
+    }
+
+    setFinalizingBill(true);
+    try {
+      let currentEstimate = savedEstimate;
+      if (!currentEstimate?.id) {
+        const estRes = await fetch("/api/jewellery/estimates", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            partyId: partyId || null,
+            customerName,
+            customerPhone,
+            ...rates,
+            oldGoldBalance,
+            oldSilverBalance,
+            oldCashBalance,
+            jamaGoldWeight,
+            jamaSilverWeight,
+            cashJama,
+            exchangeItems,
+            notes,
+            items,
+          }),
+        });
+        const estData = await estRes.json();
+        if (!estRes.ok) {
+          throw new Error(estData.error || "Failed to create invoice");
+        }
+        currentEstimate = estData;
+        setSavedEstimate(estData);
+      }
+
+      if (paymentsToSave.length > 0) {
+        const payRes = await fetch("/api/jewellery/payments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            estimateId: currentEstimate.id,
+            partyId: partyId || null,
+            customerName,
+            customerPhone,
+            transactionType: "PAYMENT",
+            payments: paymentsToSave,
+            markAsFinalBill: true,
+            idempotencyKey: billIdempotencyKey,
+          }),
+        });
+        const payData = await payRes.json();
+        if (!payRes.ok) {
+          throw new Error(payData.error || "Failed to save payment");
+        }
+        if (payData?.estimate) {
+          currentEstimate = payData.estimate;
+          setSavedEstimate(payData.estimate);
+        }
+      }
+
+      const printResult = shouldPrint
+        ? await attemptFinalBillPrint(currentEstimate)
+        : { status: "SKIPPED" as const };
+      const totalPaid = paymentsToSave.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const finalAmt = Math.max(0, Number(currentEstimate?.netPayableAmount ?? payable));
+      const remDue = Math.max(0, Math.round((finalAmt - totalPaid) * 100) / 100);
+
+      setBillSuccessData({
+        estimate: currentEstimate,
+        customerName: customerName || "Walk-in Customer",
+        finalBillAmount: finalAmt,
+        amountReceived: totalPaid,
+        remainingDue: remDue,
+        paymentModeLabel,
+        splitBreakdown: selectedPaymentMode === "SPLIT" ? paymentsToSave : undefined,
+        printStatus: printResult.status,
+        printError: printResult.error,
+      });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to create final bill");
+    } finally {
+      setFinalizingBill(false);
     }
   };
 
@@ -512,6 +741,37 @@ export default function JewelleryEstimatePage() {
           </div>
           {customerPhone && (
             <div className="text-xs text-slate-500">{customerPhone}</div>
+          )}
+          {partyId && (
+            <div className="flex flex-wrap gap-1.5 mt-1.5 text-[10px] font-bold">
+              {loadingPartyBalance ? (
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 animate-pulse">
+                  Loading balance...
+                </span>
+              ) : Math.abs(oldGoldBalance) > 0.0005 || Math.abs(oldSilverBalance) > 0.0005 || Math.abs(oldCashBalance) > 0.5 ? (
+                <>
+                  {Math.abs(oldGoldBalance) > 0.0005 && (
+                    <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                      Gold Baki: {oldGoldBalance.toFixed(3)} g
+                    </span>
+                  )}
+                  {Math.abs(oldSilverBalance) > 0.0005 && (
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                      Silver Baki: {oldSilverBalance.toFixed(3)} g
+                    </span>
+                  )}
+                  {Math.abs(oldCashBalance) > 0.5 && (
+                    <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200">
+                      Cash Baki: ₹{oldCashBalance.toLocaleString("en-IN")}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  No Pending Balance
+                </span>
+              )}
+            </div>
           )}
         </div>
         <button
@@ -1085,9 +1345,13 @@ export default function JewelleryEstimatePage() {
                 <span className="w-8 h-8 rounded-xl bg-slate-900 text-white flex items-center justify-center">
                   <Wallet size={16} />
                 </span>
-                {(oldGoldBalance !== 0 || oldSilverBalance !== 0 || oldCashBalance !== 0) && (
+                {loadingPartyBalance ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700 animate-pulse">
+                    Loading...
+                  </span>
+                ) : (oldGoldBalance !== 0 || oldSilverBalance !== 0 || oldCashBalance !== 0) && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
-                    Saved
+                    Pending
                   </span>
                 )}
               </div>
@@ -1171,20 +1435,53 @@ export default function JewelleryEstimatePage() {
             {saving ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}
             Save Rough Estimate
           </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={async () => {
-              if (!savedEstimate?.id) {
-                await handleSaveEstimate();
-              }
-              setShowPaymentModal(true);
-            }}
-            className="mt-2 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-2 disabled:opacity-60"
-          >
-            <Wallet size={15} />
-            Collect Payment (Cash / UPI / Split)
-          </button>
+          {/* Compact Payment Mode Trigger */}
+          <div className="mt-4 pt-4 border-t border-slate-800 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                Payment Mode
+              </span>
+              <span className="text-[11px] font-bold text-emerald-400">
+                {selectedPaymentMode === "DUE"
+                  ? "Due (₹0 Paid)"
+                  : selectedPaymentMode === "SPLIT"
+                  ? `Split (₹${splitEntries.reduce((s, e) => s + (Number(e.amount) || 0), 0).toLocaleString("en-IN")})`
+                  : `${selectedPaymentMode.replace("_", " ")} (₹${(Number(inlineReceivedAmount) || 0).toLocaleString("en-IN")})`}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPaymentSetupModal(true)}
+              className="w-full py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold flex items-center justify-between transition"
+            >
+              <span className="flex items-center gap-2">
+                <Wallet size={14} className="text-emerald-400" />
+                Select Payment Mode &amp; Amount
+              </span>
+              <span className="text-[11px] text-emerald-400 font-black">Change</span>
+            </button>
+          </div>
+
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              disabled={finalizingBill || saving}
+              onClick={() => handleCreateAndPrintFinalBill(false)}
+              className="col-span-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 disabled:opacity-60"
+            >
+              <Save size={15} />
+              Save
+            </button>
+            <button
+              type="button"
+              disabled={finalizingBill || saving}
+              onClick={() => handleCreateAndPrintFinalBill(true)}
+              className="col-span-2 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 disabled:opacity-60 shadow-lg shadow-emerald-950/30"
+            >
+              {finalizingBill ? <RefreshCw size={16} className="animate-spin" /> : <Bluetooth size={16} />}
+              {finalizingBill ? "Saving..." : "Create & Print Final Bill"}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1397,24 +1694,136 @@ export default function JewelleryEstimatePage() {
             exchangeItems: calculatedExchangeItems,
             totalExchangeValue,
             netPayableAmount,
+            paidAmount:
+              savedEstimate?.paidAmount ??
+              (selectedPaymentMode === "DUE"
+                ? 0
+                : selectedPaymentMode === "SPLIT"
+                ? splitEntries.reduce((s, e) => s + (Number(e.amount) || 0), 0)
+                : Number(inlineReceivedAmount) || 0),
+            remainingDue:
+              savedEstimate?.remainingDue ??
+              Math.max(
+                0,
+                Math.round(
+                  ((Number(netPayableAmount) || 0) -
+                    (selectedPaymentMode === "DUE"
+                      ? 0
+                      : selectedPaymentMode === "SPLIT"
+                      ? splitEntries.reduce((s, e) => s + (Number(e.amount) || 0), 0)
+                      : Number(inlineReceivedAmount) || 0)) *
+                    100
+                ) / 100
+              ),
+            paymentStatus:
+              savedEstimate?.paymentStatus ??
+              (selectedPaymentMode === "DUE"
+                ? "UNPAID"
+                : (() => {
+                    const paid =
+                      selectedPaymentMode === "SPLIT"
+                        ? splitEntries.reduce((s, e) => s + (Number(e.amount) || 0), 0)
+                        : Number(inlineReceivedAmount) || 0;
+                    const rem = (Number(netPayableAmount) || 0) - paid;
+                    if (rem <= 0.5 && (Number(netPayableAmount) || 0) > 0) return "PAID";
+                    if (paid > 0) return "PARTIAL";
+                    return "UNPAID";
+                  })()),
+            payments:
+              savedEstimate?.payments ??
+              (selectedPaymentMode === "DUE"
+                ? []
+                : selectedPaymentMode === "SPLIT"
+                ? splitEntries
+                : (Number(inlineReceivedAmount) || 0) > 0
+                ? [{ paymentMode: selectedPaymentMode, amount: Number(inlineReceivedAmount) || 0 }]
+                : []),
           }}
         />
       </div>
 
-      <JewelleryPaymentModal
-        open={showPaymentModal}
-        onClose={() => setShowPaymentModal(false)}
-        estimateId={savedEstimate?.id}
-        partyId={partyId}
-        customerName={customerName || "Walk-in Customer"}
-        customerPhone={customerPhone}
-        billAmount={Number(savedEstimate?.netPayableAmount || summary.bakiCash || 0)}
-        alreadyPaid={Number(savedEstimate?.paidAmount || 0)}
-        onSuccess={(data) => {
-          if (data?.estimate) {
-            setSavedEstimate(data.estimate);
-            setShowPrintSuccessModal(true);
+      {/* Payment Mode & Amount Pop-up */}
+      {showPaymentSetupModal && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[10001] bg-black/60 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowPaymentSetupModal(false);
+          }}
+        >
+          <div className="bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-2xl w-full sm:max-w-md max-h-[90dvh] sm:max-h-[88vh] flex flex-col shadow-2xl overflow-hidden animate-in slide-in-from-bottom sm:zoom-in-95 duration-200">
+            <div className="pt-2.5 pb-1 sm:hidden shrink-0">
+              <div className="w-10 h-1 bg-slate-700 rounded-full mx-auto" />
+            </div>
+            <div className="flex items-center justify-between px-5 pt-3 sm:pt-4 pb-3 border-b border-slate-800 shrink-0">
+              <h3 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
+                <Wallet size={16} className="text-emerald-400" />
+                Payment Mode &amp; Amount
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowPaymentSetupModal(false)}
+                className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:bg-slate-800"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="px-5 pb-4 flex-1 min-h-0 overflow-y-auto">
+              <JewelleryInlinePayment
+                payableAmount={Number(savedEstimate?.netPayableAmount ?? summary.bakiCash ?? 0)}
+                selectedMode={selectedPaymentMode}
+                onSelectMode={setSelectedPaymentMode}
+                receivedAmount={inlineReceivedAmount}
+                onChangeReceivedAmount={setInlineReceivedAmount}
+                splitEntries={splitEntries}
+                onChangeSplitEntries={setSplitEntries}
+              />
+            </div>
+            <div className="px-5 py-3.5 border-t border-slate-800 bg-slate-900 flex items-center justify-end gap-2 shrink-0 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+              <button
+                type="button"
+                onClick={() => setShowPaymentSetupModal(false)}
+                className="px-4 py-2.5 rounded-xl border border-slate-700 text-xs font-bold text-slate-300 hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPaymentSetupModal(false)}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      <JewelleryBillSuccessModal
+        data={billSuccessData}
+        retryingPrint={retryingPrint}
+        onCreateNewBill={handleResetForNewBill}
+        onEditBill={() => setBillSuccessData(null)}
+        onViewInvoice={() => {
+          setBillSuccessData(null);
+          if (typeof window !== "undefined") {
+            window.print();
           }
+        }}
+        onRetryPrint={async () => {
+          if (!billSuccessData?.estimate || retryingPrint) return;
+          setRetryingPrint(true);
+          const res = await attemptFinalBillPrint(billSuccessData.estimate);
+          setBillSuccessData((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  printStatus: res.status,
+                  printError: res.error,
+                }
+              : null
+          );
+          setRetryingPrint(false);
         }}
       />
 
@@ -2070,6 +2479,10 @@ export default function JewelleryEstimatePage() {
                     .slice(0, 25)
                     .map((p) => {
                       const isSelected = partyId === p.id;
+                      const gBaki = Number(p.goldBaki ?? p.goldBalance ?? 0);
+                      const sBaki = Number(p.silverBaki ?? p.silverBalance ?? 0);
+                      const cBaki = Number(p.cashBaki ?? 0) !== 0 ? Number(p.cashBaki) : Number(p.totalDue ?? 0);
+                      const hasPending = Math.abs(gBaki) > 0.0005 || Math.abs(sBaki) > 0.0005 || Math.abs(cBaki) > 0.5;
                       return (
                         <button
                           key={p.id}
@@ -2078,19 +2491,44 @@ export default function JewelleryEstimatePage() {
                             handleSelectParty(p.id);
                             setShowCustomerModal(false);
                           }}
-                          className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl border text-left transition ${
+                          className={`w-full flex flex-col gap-1.5 px-4 py-3 rounded-2xl border text-left transition ${
                             isSelected
                               ? "border-slate-900 bg-slate-50"
                               : "border-slate-200 hover:bg-slate-50"
                           }`}
                         >
-                          <div>
-                            <div className="text-sm font-black text-slate-900">{p.name}</div>
-                            <div className="text-xs text-slate-500">{p.phone || "No mobile"}</div>
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <div className="text-sm font-black text-slate-900">{p.name}</div>
+                              <div className="text-xs text-slate-500">{p.phone || "No mobile"}</div>
+                            </div>
+                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                              {isSelected ? "Selected" : "Saved Customer"}
+                            </span>
                           </div>
-                          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            {isSelected ? "Selected" : "Saved Customer"}
-                          </span>
+                          {hasPending ? (
+                            <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-100 text-[11px] font-bold">
+                              {Math.abs(gBaki) > 0.0005 && (
+                                <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                                  Gold Baki: {gBaki.toFixed(3)} g
+                                </span>
+                              )}
+                              {Math.abs(sBaki) > 0.0005 && (
+                                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                                  Silver Baki: {sBaki.toFixed(3)} g
+                                </span>
+                              )}
+                              {Math.abs(cBaki) > 0.5 && (
+                                <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200">
+                                  Cash Baki: ₹{cBaki.toLocaleString("en-IN")}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] font-semibold text-emerald-600 pt-0.5">
+                              No Pending Balance
+                            </div>
+                          )}
                         </button>
                       );
                     })}

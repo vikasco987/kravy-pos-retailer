@@ -70,6 +70,7 @@ export default function JewelleryPrintSettingsPage() {
   const [settings, setSettings] = useState<JewelleryPrintSettings>(DEFAULT_JEWELLERY_PRINT_SETTINGS);
   const [previewFinal, setPreviewFinal] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [showSaveSuccess, setShowSaveSuccess] = useState(false);
 
   useEffect(() => {
     setSettings(loadJewelleryPrintSettings());
@@ -101,6 +102,7 @@ export default function JewelleryPrintSettingsPage() {
     } catch {}
     setDirty(false);
     toast.success("Jewellery print settings saved");
+    setShowSaveSuccess(true);
   };
 
   const handleReset = async () => {
@@ -432,6 +434,38 @@ export default function JewelleryPrintSettingsPage() {
           </div>
         </div>
       </div>
+
+      {showSaveSuccess && (
+        <div className="fixed inset-0 z-[10000] bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-sm p-6 text-center space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+              <Save size={28} />
+            </div>
+            <div>
+              <h3 className="text-lg font-black text-slate-900">Settings Saved Successfully!</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Your Jewellery printing format &amp; preferences have been updated.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowSaveSuccess(false);
+                if (typeof window !== "undefined") {
+                  if (window.history.length > 1) {
+                    window.history.back();
+                  } else {
+                    window.location.href = "/dashboard/jewellery";
+                  }
+                }
+              }}
+              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black"
+            >
+              Done &amp; Go Back
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

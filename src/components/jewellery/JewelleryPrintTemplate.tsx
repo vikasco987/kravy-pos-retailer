@@ -123,10 +123,20 @@ export default function JewelleryPrintTemplate({
       </div>
 
       {/* Rates */}
-      <div className="flex justify-between text-[10px] bg-slate-100 px-2 py-1 mb-2 border border-slate-300">
-        <span>Gold Bhav: ₹{estimate.goldRate} ({estimate.goldRateUnit === "PER_10G" ? "/10g" : "/kg"})</span>
-        <span>Silver Bhav: ₹{estimate.silverRate} ({estimate.silverRateUnit === "PER_10G" ? "/10g" : "/kg"})</span>
-      </div>
+      {(printCfg?.showGoldRate !== false || printCfg?.showSilverRate !== false) && (
+        <div className="flex justify-between text-[10px] bg-slate-100 px-2 py-1 mb-2 border border-slate-300">
+          <span>
+            {printCfg?.showGoldRate !== false
+              ? `Gold Bhav: ₹${estimate.goldRate} (${estimate.goldRateUnit === "PER_10G" ? "/10g" : "/kg"})`
+              : ""}
+          </span>
+          <span>
+            {printCfg?.showSilverRate !== false
+              ? `Silver Bhav: ₹${estimate.silverRate} (${estimate.silverRateUnit === "PER_10G" ? "/10g" : "/kg"})`
+              : ""}
+          </span>
+        </div>
+      )}
 
       {/* Items: Stacked receipt layout for 58mm/80mm thermal AND mobile screen preview, 9-column table for sm+ / A4-A5 print */}
       <div className={paperSize === "58mm" || paperSize === "80mm" ? "block border-y border-black py-1 mb-2 space-y-1.5 text-[10px]" : "sm:hidden print:hidden border-y border-black py-1 mb-2 space-y-1.5 text-[10px]"}>
@@ -331,8 +341,33 @@ export default function JewelleryPrintTemplate({
         </div>
         <div className="flex justify-between border-t-2 border-black pt-1 text-xs font-black">
           <span>Remaining Baki:</span>
-          <span>G: {estimate.bakiGold.toFixed(3)}g | S: {estimate.bakiSilver.toFixed(3)}g | ₹{estimate.bakiCash.toFixed(2)}</span>
+          <span>
+            G: {estimate.bakiGold.toFixed(3)}g | S: {estimate.bakiSilver.toFixed(3)}g | ₹
+            {Math.max(0, Number(estimate.bakiCash || 0) - Number(estimate.paidAmount || 0)).toFixed(2)}
+          </span>
         </div>
+        {(estimate.paidAmount !== undefined || estimate.paymentStatus) && (
+          <div className="border-t border-dashed border-slate-400 pt-1.5 mt-1 space-y-0.5 text-[11px]">
+            {Array.isArray(estimate.payments) && estimate.payments.length > 0 && (
+              <div className="flex justify-between text-slate-800 font-bold">
+                <span>Payment Mode:</span>
+                <span>
+                  {estimate.payments
+                    .map((p: any) => `${String(p.paymentMode || "").replace("_", " ")}: ₹${Number(p.amount || 0).toFixed(2)}`)
+                    .join(" + ")}
+                </span>
+              </div>
+            )}
+            <div className="flex justify-between text-emerald-700 font-bold">
+              <span>Paid Amount:</span>
+              <span>₹{Number(estimate.paidAmount || 0).toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between font-black text-slate-900">
+              <span>Remaining Due ({estimate.paymentStatus || "UNPAID"}):</span>
+              <span>₹{Number(estimate.remainingDue ?? 0).toFixed(2)}</span>
+            </div>
+          </div>
+        )}
       </div>
 
       {estimate.notes && (
