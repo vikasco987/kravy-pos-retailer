@@ -351,12 +351,31 @@ export default function JewelleryInvoiceDetailsDrawer({
                 }}
               />
             </div>
-          ) : tab === "OVERVIEW" ? (
+          ) : tab === "OVERVIEW" ? (() => {
+            const gRate =
+              estimate.goldRateUnit === "PER_10G"
+                ? Number(estimate.goldRate || 0) / 10
+                : estimate.goldRateUnit === "PER_KG"
+                ? Number(estimate.goldRate || 0) / 1000
+                : Number(estimate.goldRate || 0);
+            const sRate =
+              estimate.silverRateUnit === "PER_10G"
+                ? Number(estimate.silverRate || 0) / 10
+                : estimate.silverRateUnit === "PER_KG"
+                ? Number(estimate.silverRate || 0) / 1000
+                : Number(estimate.silverRate || 0);
+            const grossBillTotal =
+              Number(estimate.totalGoldFine || 0) * gRate +
+              Number(estimate.totalSilverFine || 0) * sRate +
+              Number(estimate.totalLabour || 0);
+            const invoiceTotalDisp = grossBillTotal > 0 ? grossBillTotal : Number(estimate.finalAmount || 0);
+            const remDueDisp = Math.max(0, invoiceTotalDisp - totalExchange - paid);
+            return (
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                   <div className="text-[10px] font-bold uppercase text-slate-500">Invoice Total</div>
-                  <div className="text-base font-black text-slate-900">₹{Number(estimate.finalAmount || 0).toFixed(2)}</div>
+                  <div className="text-base font-black text-slate-900">₹{invoiceTotalDisp.toFixed(2)}</div>
                 </div>
                 <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
                   <div className="text-[10px] font-bold uppercase text-emerald-700">Exchange Credit</div>
@@ -368,31 +387,80 @@ export default function JewelleryInvoiceDetailsDrawer({
                 </div>
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
                   <div className="text-[10px] font-bold uppercase text-rose-700">Remaining Due</div>
-                  <div className="text-base font-black text-rose-700">₹{remainingDue.toFixed(2)}</div>
+                  <div className="text-base font-black text-rose-700">₹{remDueDisp.toFixed(2)}</div>
                 </div>
               </div>
 
-              <div className="border border-slate-200 rounded-2xl p-4 space-y-2 text-xs">
-                <div className="font-black uppercase text-slate-700">Metal &amp; Baki Summary</div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Gold Fine Sold / Baki</span>
-                  <span className="font-bold">{Number(estimate.totalGoldFine || 0).toFixed(3)} g / {Number(estimate.bakiGold || 0).toFixed(3)} g</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Silver Fine Sold / Baki</span>
-                  <span className="font-bold">{Number(estimate.totalSilverFine || 0).toFixed(3)} g / {Number(estimate.bakiSilver || 0).toFixed(3)} g</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Snapshot Rates</span>
-                  <span className="font-bold">Gold: ₹{estimate.goldRate} ({estimate.goldRateUnit}) · Silver: ₹{estimate.silverRate} ({estimate.silverRateUnit})</span>
-                </div>
-                {estimate.notes && (
-                  <div className="pt-2 border-t border-slate-100">
-                    <span className="text-slate-500 block">Notes:</span>
-                    <span className="text-slate-800">{estimate.notes}</span>
+              {(() => {
+                const goldRatePerG =
+                  estimate.goldRateUnit === "PER_10G"
+                    ? Number(estimate.goldRate || 0) / 10
+                    : estimate.goldRateUnit === "PER_KG"
+                    ? Number(estimate.goldRate || 0) / 1000
+                    : Number(estimate.goldRate || 0);
+                const silverRatePerG =
+                  estimate.silverRateUnit === "PER_10G"
+                    ? Number(estimate.silverRate || 0) / 10
+                    : estimate.silverRateUnit === "PER_KG"
+                    ? Number(estimate.silverRate || 0) / 1000
+                    : Number(estimate.silverRate || 0);
+                const goldFine = Number(estimate.totalGoldFine || 0);
+                const silverFine = Number(estimate.totalSilverFine || 0);
+                const bakiGold = Number(estimate.bakiGold || 0);
+                const bakiSilver = Number(estimate.bakiSilver || 0);
+                const goldSoldVal = goldFine * goldRatePerG;
+                const silverSoldVal = silverFine * silverRatePerG;
+                const goldBakiVal = bakiGold * goldRatePerG;
+                const silverBakiVal = bakiSilver * silverRatePerG;
+                const totalMetalVal = goldSoldVal + silverSoldVal;
+                const totalLabour = Number(estimate.totalLabour || 0);
+                const grossBill = totalMetalVal + totalLabour;
+                return (
+                  <div className="border border-slate-200 rounded-2xl p-4 space-y-2 text-xs">
+                    <div className="font-black uppercase text-slate-700">Metal &amp; Baki Summary</div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Gold Fine Sold / Value</span>
+                      <span className="font-bold">{goldFine.toFixed(3)} g / ₹{goldSoldVal.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Gold Baki / Value</span>
+                      <span className="font-bold text-amber-700">{bakiGold.toFixed(3)} g / ₹{goldBakiVal.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Silver Fine Sold / Value</span>
+                      <span className="font-bold">{silverFine.toFixed(3)} g / ₹{silverSoldVal.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Silver Baki / Value</span>
+                      <span className="font-bold">{bakiSilver.toFixed(3)} g / ₹{silverBakiVal.toFixed(2)}</span>
+                    </div>
+                    <div className="border-t border-slate-100 pt-2 space-y-1">
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Total Metal Value</span>
+                        <span className="font-bold">₹{totalMetalVal.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Total Labour / Making</span>
+                        <span className="font-bold">₹{totalLabour.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between font-black text-slate-900">
+                        <span>Gross Bill Amount</span>
+                        <span>₹{grossBill.toFixed(2)}</span>
+                      </div>
+                    </div>
+                    <div className="flex justify-between pt-1 border-t border-slate-100">
+                      <span className="text-slate-500">Snapshot Rates</span>
+                      <span className="font-bold">Gold: ₹{estimate.goldRate} ({estimate.goldRateUnit}) · Silver: ₹{estimate.silverRate} ({estimate.silverRateUnit})</span>
+                    </div>
+                    {estimate.notes && (
+                      <div className="pt-2 border-t border-slate-100">
+                        <span className="text-slate-500 block">Notes:</span>
+                        <span className="text-slate-800">{estimate.notes}</span>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                );
+              })()}
 
               {/* Complete Bill & Payment History Timeline */}
               <div className="border border-slate-200 rounded-2xl p-4 space-y-2.5 text-xs">
@@ -403,7 +471,7 @@ export default function JewelleryInvoiceDetailsDrawer({
                   <div className="rounded-xl bg-blue-50/60 border border-blue-200 p-2.5">
                     <div className="flex justify-between font-bold text-slate-900">
                       <span>Bill Created</span>
-                      <span>₹{Number(estimate.netPayableAmount || estimate.finalAmount || estimate.bakiCash || 0).toFixed(2)}</span>
+                      <span>₹{Math.max(0, invoiceTotalDisp - totalExchange).toFixed(2)}</span>
                     </div>
                     <div className="text-[11px] text-slate-500 mt-0.5">
                       {new Date(estimate.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} • {new Date(estimate.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
@@ -434,7 +502,8 @@ export default function JewelleryInvoiceDetailsDrawer({
                 </div>
               </div>
             </div>
-          ) : tab === "ITEMS" ? (
+            );
+          })() : tab === "ITEMS" ? (
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500 text-left">

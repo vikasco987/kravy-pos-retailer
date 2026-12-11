@@ -119,7 +119,9 @@ export default function JewelleryPrintTemplate({
       </div>
       <div className="flex justify-between text-[11px] border-b border-black pb-1.5 mb-2">
         <span><strong>M/S:</strong> {estimate.customerName}</span>
-        {estimate.customerPhone && <span>{estimate.customerPhone}</span>}
+        {estimate.customerPhone && !String(estimate.customerPhone).startsWith("NO-MOBILE-") && (
+          <span>{estimate.customerPhone}</span>
+        )}
       </div>
 
       {/* Rates */}
@@ -196,7 +198,7 @@ export default function JewelleryPrintTemplate({
               <th className="py-1 px-0.5 text-right w-[10%]">Fine Wt. (g)</th>
               {printCfg?.showMetalRate !== false && <th className="py-1 px-0.5 text-right w-[11%]">Metal Rate</th>}
               {printCfg?.showLabourRate !== false && <th className="py-1 px-0.5 text-right w-[10%]">Labour Rate</th>}
-              <th className="py-1 px-0.5 text-right w-[11%]">Amount (₹)</th>
+              <th className="py-1 px-0.5 text-right w-[11%]">Item Total (₹)</th>
             </tr>
           </thead>
           <tbody>
@@ -351,14 +353,22 @@ export default function JewelleryPrintTemplate({
             <span>₹{estimate.netPayableAmount.toFixed(2)}</span>
           </div>
         )}
-        <div className="flex justify-between text-slate-700 border-t border-dashed border-slate-300 pt-1">
-          <span>Old Balance {estimate.openingBalanceDate ? `(${new Date(estimate.openingBalanceDate).toLocaleDateString("en-IN")})` : ""}:</span>
-          <span>G: {estimate.oldGoldBalance.toFixed(3)}g | S: {estimate.oldSilverBalance.toFixed(3)}g | ₹{estimate.oldCashBalance.toFixed(2)}</span>
-        </div>
-        <div className="flex justify-between text-emerald-700">
-          <span>Jama Details:</span>
-          <span>G: {estimate.jamaGoldWeight.toFixed(3)}g | S: {estimate.jamaSilverWeight.toFixed(3)}g | Cash: ₹{estimate.cashJama.toFixed(2)}</span>
-        </div>
+        {(Number(estimate.oldGoldBalance || 0) !== 0 ||
+          Number(estimate.oldSilverBalance || 0) !== 0 ||
+          Number(estimate.oldCashBalance || 0) !== 0) && (
+          <div className="flex justify-between text-slate-700 border-t border-dashed border-slate-300 pt-1">
+            <span>Old Balance {estimate.openingBalanceDate ? `(${new Date(estimate.openingBalanceDate).toLocaleDateString("en-IN")})` : ""}:</span>
+            <span>G: {estimate.oldGoldBalance.toFixed(3)}g | S: {estimate.oldSilverBalance.toFixed(3)}g | ₹{estimate.oldCashBalance.toFixed(2)}</span>
+          </div>
+        )}
+        {(Number(estimate.jamaGoldWeight || 0) !== 0 ||
+          Number(estimate.jamaSilverWeight || 0) !== 0 ||
+          Number(estimate.cashJama || 0) !== 0) && (
+          <div className="flex justify-between text-emerald-700">
+            <span>Jama Details:</span>
+            <span>G: {estimate.jamaGoldWeight.toFixed(3)}g | S: {estimate.jamaSilverWeight.toFixed(3)}g | Cash: ₹{estimate.cashJama.toFixed(2)}</span>
+          </div>
+        )}
         {(() => {
           const paid = Math.max(0, Number(estimate.paidAmount || 0));
           const labourSettled = Math.min(paid, Number(estimate.bakiCash || 0));
@@ -427,8 +437,29 @@ export default function JewelleryPrintTemplate({
               <span>₹{Number(estimate.paidAmount || 0).toFixed(2)}</span>
             </div>
             <div className="flex justify-between font-black text-slate-900">
-              <span>Remaining Due ({estimate.paymentStatus || "UNPAID"}):</span>
-              <span>₹{Number(estimate.remainingDue ?? 0).toFixed(2)}</span>
+              <span>
+                Current Invoice Due (
+                {(() => {
+                  const gross =
+                    estimate.items.reduce((s, it) => s + (it.metalAmount || 0), 0) +
+                    Number(estimate.totalLabour || 0);
+                  const paid = Math.max(0, Number(estimate.paidAmount || 0));
+                  const rem = Math.max(0, gross - paid);
+                  if (rem <= 0.5 && gross > 0) return "PAID";
+                  return paid > 0 ? "PARTIAL" : "UNPAID";
+                })()}
+                ):
+              </span>
+              <span>
+                ₹
+                {(() => {
+                  const gross =
+                    estimate.items.reduce((s, it) => s + (it.metalAmount || 0), 0) +
+                    Number(estimate.totalLabour || 0);
+                  const paid = Math.max(0, Number(estimate.paidAmount || 0));
+                  return Math.max(0, gross - paid).toFixed(2);
+                })()}
+              </span>
             </div>
           </div>
         )}

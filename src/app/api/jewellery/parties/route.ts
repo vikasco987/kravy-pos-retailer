@@ -138,11 +138,12 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const safePhone = phone || `NO-MOBILE-${Date.now().toString(36)}`;
     const created = await prisma.party.create({
       data: {
         user: { connect: { clerkId: clerkUserId } },
         name,
-        phone,
+        phone: safePhone,
         address,
       },
     });

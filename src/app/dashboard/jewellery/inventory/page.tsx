@@ -270,7 +270,7 @@ export default function JewelleryInventoryPage() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 print:hidden">
+      <div className="grid grid-cols-4 gap-1.5 sm:gap-3 print:hidden">
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
           <div className="text-[11px] font-bold uppercase text-slate-500">Total Items</div>
           <div className="text-xl font-black text-slate-900 mt-1">{stats.total}</div>
