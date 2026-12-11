@@ -941,7 +941,7 @@ export default function JewelleryEstimatePage() {
                       </div>
                       <div className="flex justify-between px-2 py-1.5 rounded-lg bg-slate-50">
                         <span className="text-slate-600 font-bold">Labour</span>
-                        <span className="font-black text-slate-900">₹{it.labourAmount.toFixed(2)}</span>
+                        <span className="font-black text-slate-900">₹{it.itemAmount.toFixed(2)}</span>
                       </div>
                     </div>
 
@@ -1137,17 +1137,29 @@ export default function JewelleryEstimatePage() {
                       className="px-1.5 py-1.5 rounded-lg border border-slate-200 text-[10px] font-bold"
                     >
                       <option value="PER_GRAM">/g</option>
+                      <option value="PER_10G">/10g</option>
                       <option value="FIXED">₹</option>
                       <option value="PERCENT">%</option>
                     </select>
                     <input
                       type="number"
+                      min={0}
+                      max={it.labourType === "PERCENT" ? 100 : undefined}
                       value={it.labourRate}
-                      onChange={(e) => updateItem(idx, { labourRate: Number(e.target.value) })}
+                      onChange={(e) => {
+                        let val = Math.max(0, Number(e.target.value) || 0);
+                        if (it.labourType === "PERCENT" && val > 100) {
+                          toast.error("Labour percentage cannot exceed 100%.");
+                          val = 100;
+                        }
+                        updateItem(idx, { labourRate: val });
+                      }}
                       className="w-16 px-2 py-1.5 rounded-lg border border-slate-200 text-right font-mono"
                     />
                   </td>
-                  <td className="py-2 px-2 text-right font-mono font-bold">₹{calc.labourAmount.toFixed(2)}</td>
+                  <td className="py-2 px-2 text-right font-mono font-bold">
+                    ₹{calc.itemAmount.toFixed(2)}
+                  </td>
                   <td className="py-2 pl-1">
                     {items.length > 1 && (
                       <button
