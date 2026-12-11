@@ -48,6 +48,10 @@ export default function JewelleryEstimatePage() {
 
   const [partyId, setPartyId] = useState("");
   const [parties, setParties] = useState<any[]>([]);
+  const [refreshingPage, setRefreshingPage] = useState(false);
+  const [isNewMobileItem, setIsNewMobileItem] = useState(false);
+  const [allowZeroStockBilling, setAllowZeroStockBilling] = useState(true);
+  const [showLowStockWarning, setShowLowStockWarning] = useState(true);
   const [loadingPartyBalance, setLoadingPartyBalance] = useState(false);
   const [partySearch, setPartySearch] = useState("");
   const [savedItems, setSavedItems] = useState<any[]>([]);
@@ -157,6 +161,8 @@ export default function JewelleryEstimatePage() {
             weightPrecision: data.weightPrecision || 3,
           });
           if (data.defaultPaper) setPaperSize(data.defaultPaper);
+          if (typeof data.allowZeroStockBilling === "boolean") setAllowZeroStockBilling(data.allowZeroStockBilling);
+          if (typeof data.showLowStockWarning === "boolean") setShowLowStockWarning(data.showLowStockWarning);
         }
       })
       .catch(() => {});
@@ -194,6 +200,59 @@ export default function JewelleryEstimatePage() {
     } catch {}
   }, []);
 
+  const refreshParties = async () => {
+    try {
+      const r = await fetch(`/api/jewellery/parties?_t=${Date.now()}`);
+      if (r.ok) {
+        const data = await r.json();
+        setParties(Array.isArray(data) ? data : data?.parties || []);
+      }
+    } catch {}
+  };
+
+  const handleRefreshAll = async () => {
+    setRefreshingPage(true);
+    try {
+      await refreshParties();
+      if (partyId) {
+        await handleSelectParty(partyId);
+      }
+      toast.success("Refreshed latest balances & items");
+    } finally {
+      setRefreshingPage(false);
+    }
+  };
+
+  useEffect(() => {
+    if (showCustomerModal) {
+      refreshParties();
+    }
+  }, [showCustomerModal]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        refreshParties();
+      }
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
+    let bc: BroadcastChannel | null = null;
+    if ("BroadcastChannel" in window) {
+      bc = new BroadcastChannel("kravy-jewellery-sync");
+      bc.onmessage = () => {
+        refreshParties();
+      };
+    }
+    return () => {
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+      bc?.close();
+    };
+  }, []);
+
   const handleSelectParty = async (pid: string) => {
     setPartyId(pid);
     setJamaGoldWeight(0);
@@ -209,9 +268,11 @@ export default function JewelleryEstimatePage() {
     if (found) {
       setCustomerName(found.name || "");
       setCustomerPhone(found.phone || "");
-      setOldGoldBalance(Number(found.goldBaki ?? 0));
-      setOldSilverBalance(Number(found.silverBaki ?? 0));
-      setOldCashBalance(Number(found.cashBaki ?? 0));
+      const hasUnpaid = Number(found.totalDue ?? 0) > 0.5;
+      setOldGoldBalance(hasUnpaid ? Number(found.goldBaki ?? 0) : 0);
+      setOldSilverBalance(hasUnpaid ? Number(found.silverBaki ?? 0) : 0);
+      setOldCashBalance(hasUnpaid ? Number(found.totalDue ?? 0) : 0);
+      if (!hasUnpaid) return;
     }
     setLoadingPartyBalance(true);
     try {
@@ -338,6 +399,18 @@ export default function JewelleryEstimatePage() {
         toast.error(err);
         return;
       }
+      if (!allowZeroStockBilling) {
+        const match = savedItems.find(
+          (si) => si.itemName?.trim().toLowerCase() === it.itemName?.trim().toLowerCase()
+        );
+        const reqQty = Math.max(1, Math.floor(Number((it as any).quantity) || 1));
+        if (match && Number(match.stockQty ?? 0) < reqQty) {
+          toast.error(
+            `Billing blocked: "${match.itemName}" is out of stock (Available: ${match.stockQty ?? 0}, Requested: ${reqQty}).`
+          );
+          return;
+        }
+      }
     }
     setSaving(true);
     try {
@@ -462,6 +535,18 @@ export default function JewelleryEstimatePage() {
       if (err) {
         toast.error(err);
         return;
+      }
+      if (!allowZeroStockBilling) {
+        const match = savedItems.find(
+          (si) => si.itemName?.trim().toLowerCase() === it.itemName?.trim().toLowerCase()
+        );
+        const reqQty = Math.max(1, Math.floor(Number((it as any).quantity) || 1));
+        if (match && Number(match.stockQty ?? 0) < reqQty) {
+          toast.error(
+            `Billing blocked: "${match.itemName}" is out of stock (Available: ${match.stockQty ?? 0}, Requested: ${reqQty}).`
+          );
+          return;
+        }
       }
     }
 
@@ -611,6 +696,17 @@ export default function JewelleryEstimatePage() {
         setBarcodeInput("");
         return;
       }
+      const avail = Number(match.stockQty ?? 0);
+      if (avail <= 0) {
+        if (!allowZeroStockBilling) {
+          toast.error(`Billing blocked: "${match.itemName}" is out of stock.`);
+          setBarcodeInput("");
+          return;
+        }
+        toast.warning(`Out of Stock — Available Quantity: 0 (${match.itemName})`);
+      } else if (showLowStockWarning && avail <= Number(match.lowStockThreshold ?? 5)) {
+        toast.warning(`Low Stock — Only ${avail} units remaining (${match.itemName})`);
+      }
       setItems((prev) => [
         ...prev,
         {
@@ -722,6 +818,14 @@ export default function JewelleryEstimatePage() {
           href="/dashboard/jewellery/settings"
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 self-start md:self-auto"
         >
+          <button
+            type="button"
+            onClick={handleRefreshAll}
+            disabled={refreshingPage}
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-1.5"
+          >
+            <RefreshCw size={13} className={refreshingPage ? "animate-spin" : ""} /> Refresh
+          </button>
           <Settings size={13} /> Field Settings
         </a>
       </div>
@@ -849,6 +953,7 @@ export default function JewelleryEstimatePage() {
                 },
               ]);
               if (typeof window !== "undefined" && window.innerWidth < 768) {
+                setIsNewMobileItem(true);
                 setMobileEditIdx(nextIdx);
               }
             }}
@@ -900,7 +1005,10 @@ export default function JewelleryEstimatePage() {
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
-                          onClick={() => setMobileEditIdx(idx)}
+                          onClick={() => {
+                            setIsNewMobileItem(false);
+                            setMobileEditIdx(idx);
+                          }}
                           className="px-2.5 py-1.5 rounded-xl bg-slate-100 text-[11px] font-bold text-slate-700 hover:bg-slate-200"
                         >
                           Edit
@@ -2026,7 +2134,13 @@ export default function JewelleryEstimatePage() {
             </div>
             <button
               type="button"
-              onClick={() => setMobileEditIdx(null)}
+              onClick={() => {
+                if (isNewMobileItem && mobileEditIdx !== null) {
+                  setItems((prev) => prev.filter((_, i) => i !== mobileEditIdx));
+                }
+                setIsNewMobileItem(false);
+                setMobileEditIdx(null);
+              }}
               className="p-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
             >
               ✕
@@ -2056,6 +2170,25 @@ export default function JewelleryEstimatePage() {
                   <option value="GOLD">Gold</option>
                   <option value="SILVER">Silver</option>
                 </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Metal Rate (₹/{items[mobileEditIdx].metalType === "GOLD" ? (rates.goldRateUnit === "PER_10G" ? "10g" : "g") : (rates.silverRateUnit === "PER_KG" ? "kg" : rates.silverRateUnit === "PER_10G" ? "10g" : "g")})
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={
+                    items[mobileEditIdx].customRate !== undefined && items[mobileEditIdx].customRate > 0
+                      ? items[mobileEditIdx].customRate
+                      : items[mobileEditIdx].metalType === "GOLD"
+                      ? rates.goldRate
+                      : rates.silverRate
+                  }
+                  onChange={(e) => updateItem(mobileEditIdx, { customRate: Math.max(0, Number(e.target.value) || 0) })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                />
               </div>
             </div>
 
@@ -2201,7 +2334,10 @@ export default function JewelleryEstimatePage() {
           <div className="border-t border-slate-200 bg-white px-4 pt-3 pb-6 shrink-0">
             <button
               type="button"
-              onClick={() => setMobileEditIdx(null)}
+              onClick={() => {
+                setIsNewMobileItem(false);
+                setMobileEditIdx(null);
+              }}
               className="w-full py-3 rounded-xl bg-slate-900 text-white text-sm font-black"
             >
               Done &amp; Save Item
@@ -2274,6 +2410,25 @@ export default function JewelleryEstimatePage() {
                   <option value="GOLD">Gold</option>
                   <option value="SILVER">Silver</option>
                 </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Metal Rate (₹/{items[mobileEditIdx].metalType === "GOLD" ? (rates.goldRateUnit === "PER_10G" ? "10g" : "g") : (rates.silverRateUnit === "PER_KG" ? "kg" : rates.silverRateUnit === "PER_10G" ? "10g" : "g")})
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={
+                    items[mobileEditIdx].customRate !== undefined && items[mobileEditIdx].customRate > 0
+                      ? items[mobileEditIdx].customRate
+                      : items[mobileEditIdx].metalType === "GOLD"
+                      ? rates.goldRate
+                      : rates.silverRate
+                  }
+                  onChange={(e) => updateItem(mobileEditIdx, { customRate: Math.max(0, Number(e.target.value) || 0) })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                />
               </div>
             </div>
 
@@ -2555,9 +2710,9 @@ export default function JewelleryEstimatePage() {
                     .slice(0, 25)
                     .map((p) => {
                       const isSelected = partyId === p.id;
-                      const gBaki = Number(p.goldBaki ?? p.goldBalance ?? 0);
-                      const sBaki = Number(p.silverBaki ?? p.silverBalance ?? 0);
-                      const cBaki = Number(p.cashBaki ?? 0) !== 0 ? Number(p.cashBaki) : Number(p.totalDue ?? 0);
+                      const cBaki = Number(p.totalDue ?? 0);
+                      const gBaki = cBaki > 0.5 ? Number(p.goldBaki ?? p.goldBalance ?? 0) : 0;
+                      const sBaki = cBaki > 0.5 ? Number(p.silverBaki ?? p.silverBalance ?? 0) : 0;
                       const hasPending = Math.abs(gBaki) > 0.0005 || Math.abs(sBaki) > 0.0005 || Math.abs(cBaki) > 0.5;
                       return (
                         <button

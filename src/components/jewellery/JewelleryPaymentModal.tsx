@@ -144,6 +144,11 @@ export default function JewelleryPaymentModal({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to save payment");
       toast.success("Payment saved successfully");
+      if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+        const bc = new BroadcastChannel("kravy-jewellery-sync");
+        bc.postMessage("refresh");
+        bc.close();
+      }
       onSuccess?.(data);
       onClose();
     } catch (err: any) {

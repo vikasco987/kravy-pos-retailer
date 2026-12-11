@@ -81,11 +81,11 @@ export function PrinterRecoveryModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+    <div className="fixed bottom-20 sm:bottom-5 right-4 z-[9990] w-[calc(100vw-2rem)] max-w-sm pointer-events-auto animate-in slide-in-from-bottom-4 duration-200">
       <div 
-        className="w-full max-w-md bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-3xl shadow-2xl overflow-hidden p-6 space-y-5"
-        role="dialog"
-        aria-modal="true"
+        className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-2xl shadow-2xl overflow-hidden p-4 space-y-3"
+        role="status"
+        aria-live="polite"
       >
         {/* Header Icon & Title */}
         <div className="flex items-start justify-between gap-3">

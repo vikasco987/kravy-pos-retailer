@@ -114,6 +114,32 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Backend stock validation against JewelleryItemMaster
+    const jwlSettings = await prisma.jewellerySettings.findUnique({
+      where: { clerkUserId },
+    });
+    const allowZeroStock = (jwlSettings as any)?.allowZeroStockBilling ?? true;
+    if (!allowZeroStock) {
+      const masterItems = await prisma.jewelleryItemMaster.findMany({
+        where: { clerkUserId, isActive: true },
+        select: { id: true, itemName: true, stockQty: true },
+      });
+      const byName = new Map(masterItems.map((m) => [m.itemName.trim().toLowerCase(), m]));
+      for (const it of items) {
+        const key = String(it.itemName || "").trim().toLowerCase();
+        const match = byName.get(key);
+        const reqQty = Math.max(1, Math.floor(Number(it.quantity) || 1));
+        if (match && (match.stockQty ?? 0) < reqQty) {
+          return NextResponse.json(
+            {
+              error: `Billing blocked: "${match.itemName}" is out of stock (Available: ${match.stockQty ?? 0}, Requested: ${reqQty}).`,
+            },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     const calculatedItems = items.map((it: any) =>
       calculateJewelleryItem(
         {
@@ -332,6 +358,43 @@ export async function POST(req: NextRequest) {
 
       return created;
     });
+
+    // Deduct stockQty on matching JewelleryItemMaster items & record immutable JewelleryStockMovement
+    for (const it of items) {
+      const name = String(it.itemName || "").trim();
+      if (!name) continue;
+      const reqQty = Math.max(1, Math.floor(Number(it.quantity) || 1));
+      const master = await prisma.jewelleryItemMaster.findFirst({
+        where: { clerkUserId, itemName: { equals: name, mode: "insensitive" }, isActive: true },
+        select: { id: true, itemName: true, stockQty: true },
+      });
+      if (master) {
+        const stockBefore = Number(master.stockQty ?? 0);
+        const nextStock = stockBefore - reqQty;
+        await prisma.jewelleryItemMaster.update({
+          where: { id: master.id },
+          data: { stockQty: nextStock },
+        });
+        if ((prisma as any).jewelleryStockMovement) {
+          await (prisma as any).jewelleryStockMovement.create({
+            data: {
+              clerkUserId,
+              itemId: master.id,
+              itemName: master.itemName,
+              movementType: "SALE_OUT",
+              quantityChanged: -reqQty,
+              stockBefore,
+              stockAfter: nextStock,
+              billId: estimate.id,
+              billNumber: estimate.billNumber,
+              customerName: estimate.customerName || "Walk-in Customer",
+              reason: stockBefore <= 0 ? "Zero-stock billing allowed" : "Customer sale",
+              createdBy: "POS Billing",
+            },
+          });
+        }
+      }
+    }
 
     return NextResponse.json(estimate, { status: 201 });
   } catch (error: any) {

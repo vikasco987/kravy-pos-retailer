@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { Package, AlertTriangle, Search, Plus, Minus, Printer, RefreshCw, Settings, Save } from "lucide-react";
 import { toast } from "sonner";
+import JewelleryItem360Modal from "@/components/jewellery/JewelleryItem360Modal";
 
 const CODE39_MAP: Record<string, string> = {
   "0": "nnnwwnwnn", "1": "wnnwnnnnw", "2": "nnwwnnnnw", "3": "wnwwnnnnn",
@@ -42,6 +43,7 @@ function BarcodeSvg({ value }: { value: string }) {
 
 export default function JewelleryInventoryPage() {
   const [items, setItems] = useState<any[]>([]);
+  const [item360Id, setItem360Id] = useState<string | null>(null);
   const [savedStocks, setSavedStocks] = useState<Record<string, number>>({});
   const [draftStocks, setDraftStocks] = useState<Record<string, number>>({});
   const [savingIds, setSavingIds] = useState<Record<string, boolean>>({});
@@ -413,6 +415,13 @@ export default function JewelleryInventoryPage() {
                   >
                     <Printer size={13} /> Print Label
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setItem360Id(it.id)}
+                    className="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold shrink-0"
+                  >
+                    History / 360°
+                  </button>
                 </div>
               </div>
             );
@@ -436,6 +445,7 @@ export default function JewelleryInventoryPage() {
           </div>
         </>
       )}
+      <JewelleryItem360Modal itemId={item360Id} onClose={() => setItem360Id(null)} />
     </div>
   );
 }

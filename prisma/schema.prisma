@@ -1391,3 +1391,23 @@ model JewelleryPaymentTransaction {
   @@index([clerkUserId, paymentMode])
   @@index([clerkUserId, idempotencyKey])
 }
+
+model JewelleryStockMovement {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  clerkUserId     String
+  itemId          String
+  itemName        String
+  movementType    String   // OPENING_STOCK | PURCHASE_IN | MANUAL_STOCK_IN | MANUAL_STOCK_OUT | SALE_OUT | SALES_RETURN | BILL_CANCEL_REVERSAL | STOCK_CORRECTION
+  quantityChanged Int
+  stockBefore     Int
+  stockAfter      Int
+  billId          String?
+  billNumber      String?
+  customerName    String?
+  reason          String?
+  createdBy       String?
+  createdAt       DateTime @default(now())
+
+  @@index([clerkUserId, itemId, createdAt])
+  @@index([clerkUserId, billId])
+}

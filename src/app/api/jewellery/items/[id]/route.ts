@@ -19,13 +19,15 @@ export async function PATCH(
     }
 
     const body = await req.json();
+    const nextStock =
+      body.stockQty !== undefined ? Math.floor(Number(body.stockQty) || 0) : existing.stockQty;
     const updated = await prisma.jewelleryItemMaster.update({
       where: { id },
       data: {
         ...(body.itemName !== undefined && { itemName: String(body.itemName).trim() }),
         ...(body.sku !== undefined && { sku: body.sku ? String(body.sku).trim() : null }),
         ...(body.barcode !== undefined && { barcode: body.barcode ? String(body.barcode).trim() : null }),
-        ...(body.stockQty !== undefined && { stockQty: Math.max(0, Math.floor(Number(body.stockQty) || 0)) }),
+        ...(body.stockQty !== undefined && { stockQty: nextStock }),
         ...(body.lowStockThreshold !== undefined && { lowStockThreshold: Math.max(0, Math.floor(Number(body.lowStockThreshold) || 0)) }),
         ...(body.imageUrl !== undefined && { imageUrl: body.imageUrl || null }),
         ...(body.description !== undefined && { description: body.description ? String(body.description).trim() : null }),
@@ -47,6 +49,23 @@ export async function PATCH(
         }),
       },
     });
+
+    if (body.stockQty !== undefined && nextStock !== existing.stockQty && (prisma as any).jewelleryStockMovement) {
+      const diff = nextStock - (existing.stockQty ?? 0);
+      await (prisma as any).jewelleryStockMovement.create({
+        data: {
+          clerkUserId: auth.clerkUserId,
+          itemId: updated.id,
+          itemName: updated.itemName,
+          movementType: diff > 0 ? "MANUAL_STOCK_IN" : "MANUAL_STOCK_OUT",
+          quantityChanged: diff,
+          stockBefore: existing.stockQty ?? 0,
+          stockAfter: nextStock,
+          reason: body.reason || "Manual stock adjustment",
+          createdBy: "Inventory",
+        },
+      });
+    }
 
     return NextResponse.json(updated);
   } catch (error) {

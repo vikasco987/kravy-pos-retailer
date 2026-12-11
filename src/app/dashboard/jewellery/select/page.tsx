@@ -301,6 +301,22 @@ export default function JewellerySelectPage() {
                       </div>
                     )}
 
+                    <div className="pt-1.5 flex items-center justify-between">
+                      {Number(it.stockQty ?? 0) <= 0 ? (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-rose-100 text-rose-700 border border-rose-200">
+                          Out of Stock (0)
+                        </span>
+                      ) : Number(it.stockQty ?? 0) <= Number(it.lowStockThreshold ?? 5) ? (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-100 text-amber-800 border border-amber-200">
+                          Low Stock ({it.stockQty} left)
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Stock: {it.stockQty}
+                        </span>
+                      )}
+                    </div>
+
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] font-mono text-slate-600">
                       <span>Tunch: <strong>{Number(it.defaultTunch).toFixed(1)}%</strong></span>
                       <span>
