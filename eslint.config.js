@@ -6,23 +6,12 @@ const compat = new FlatCompat({
 });
 
 export default [
-  ...compat.extends('next/core-web-vitals'),
-
+  {
+    ignores: ['node_modules/**', '.next/**', 'out/**', 'build/**', 'src/generated/prisma/**'],
+  },
+  ...compat.extends('next/core-web-vitals', 'next/typescript'),
   {
     files: ['**/*.{ts,tsx}'],
-    ignores: ['src/generated/prisma/**'], // ignore Prisma generated files
-    languageOptions: {
-      parser: '@typescript-eslint/parser',
-      parserOptions: {
-        ecmaVersion: 2024,
-        sourceType: 'module',
-        ecmaFeatures: {
-          jsx: true,
-        },
-        project: './tsconfig.json', // needed if using type-aware linting
-      },
-    },
-    plugins: ['@typescript-eslint'],
     rules: {
       '@typescript-eslint/no-unused-vars': 'warn',
       '@typescript-eslint/no-unused-expressions': 'off',

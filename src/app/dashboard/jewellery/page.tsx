@@ -22,6 +22,7 @@ import {
   calculateExchangeItem,
   parseLessExpression,
   validateJewelleryItemInput,
+  formatINR,
   JewelleryItemInput,
   JewelleryExchangeInput,
   JewelleryRateConfig,
@@ -941,7 +942,7 @@ export default function JewelleryEstimatePage() {
                       </div>
                       <div className="flex justify-between px-2 py-1.5 rounded-lg bg-slate-50">
                         <span className="text-slate-600 font-bold">Labour</span>
-                        <span className="font-black text-slate-900">₹{it.itemAmount.toFixed(2)}</span>
+                        <span className="font-black text-slate-900">{formatINR(it.itemAmount)}</span>
                       </div>
                     </div>
 
@@ -1133,7 +1134,15 @@ export default function JewelleryEstimatePage() {
                   <td className="py-2 px-1 flex items-center gap-1">
                     <select
                       value={it.labourType}
-                      onChange={(e) => updateItem(idx, { labourType: e.target.value as LabourType })}
+                      onChange={(e) => {
+                        const nextType = e.target.value as LabourType;
+                        if (nextType === "PERCENT" && Number(it.labourRate) > 100) {
+                          toast.error("Labour percentage cannot exceed 100%.");
+                          updateItem(idx, { labourType: nextType, labourRate: 100 });
+                        } else {
+                          updateItem(idx, { labourType: nextType });
+                        }
+                      }}
                       className="px-1.5 py-1.5 rounded-lg border border-slate-200 text-[10px] font-bold"
                     >
                       <option value="PER_GRAM">/g</option>
@@ -1158,7 +1167,7 @@ export default function JewelleryEstimatePage() {
                     />
                   </td>
                   <td className="py-2 px-2 text-right font-mono font-bold">
-                    ₹{calc.itemAmount.toFixed(2)}
+                    {formatINR(calc.itemAmount)}
                   </td>
                   <td className="py-2 pl-1">
                     {items.length > 1 && (
@@ -2101,7 +2110,15 @@ export default function JewelleryEstimatePage() {
                   <label className="block text-xs font-bold text-slate-700 mb-1">Labour Type</label>
                   <select
                     value={items[mobileEditIdx].labourType}
-                    onChange={(e) => updateItem(mobileEditIdx, { labourType: e.target.value as LabourType })}
+                    onChange={(e) => {
+                      const nextType = e.target.value as LabourType;
+                      if (nextType === "PERCENT" && Number(items[mobileEditIdx].labourRate) > 100) {
+                        toast.error("Labour percentage cannot exceed 100%.");
+                        updateItem(mobileEditIdx, { labourType: nextType, labourRate: 100 });
+                      } else {
+                        updateItem(mobileEditIdx, { labourType: nextType });
+                      }
+                    }}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold bg-white"
                   >
                     <option value="PER_GRAM">Per Gram (₹/g)</option>

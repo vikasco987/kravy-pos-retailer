@@ -5,8 +5,18 @@
  */
 
 export type MetalType = "GOLD" | "SILVER";
-export type RateUnit = "PER_10G" | "PER_KG";
-export type LabourType = "PER_GRAM" | "PER_10G" | "FIXED" | "PERCENT";
+export type RateUnit = "PER_GRAM" | "PER_10G" | "PER_KG";
+export type LabourType = "PER_GRAM" | "PER_10G" | "PER_KG" | "FIXED" | "PERCENT";
+
+export function formatINR(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(safe);
+}
 
 export interface JewelleryRateConfig {
   goldRate: number;
@@ -117,6 +127,7 @@ export function parseLessExpression(expr: string | number, precision: number = 3
 
 export function getRatePerGram(rate: number, unit: RateUnit): number {
   if (!Number.isFinite(rate) || rate <= 0) return 0;
+  if (unit === "PER_GRAM") return rate;
   return unit === "PER_KG" ? rate / 1000 : rate / 10;
 }
 
@@ -161,6 +172,8 @@ export function calculateJewelleryItem(
     labourAmount = roundTo(fineWeight * lRate, 2);
   } else if (input.labourType === "PER_10G") {
     labourAmount = roundTo((fineWeight / 10) * lRate, 2);
+  } else if (input.labourType === "PER_KG") {
+    labourAmount = roundTo((fineWeight / 1000) * lRate, 2);
   } else if (input.labourType === "FIXED") {
     labourAmount = roundTo(lRate, 2);
   } else if (input.labourType === "PERCENT") {
