@@ -18,6 +18,79 @@ export function formatINR(amount: number): string {
   }).format(safe);
 }
 
+export interface MetalOutstandingLot {
+  lotId: string;
+  metalType: MetalType;
+  originalWeight: number;
+  settledWeight: number;
+  remainingWeight: number;
+  historicalRate: number;
+  rateUnit: RateUnit;
+  originalHistoricalValue: number;
+  remainingHistoricalValue: number;
+  transactionDate: string;
+  referenceBillNumber: string;
+}
+
+export function calculateMetalLotValuation(
+  lot: MetalOutstandingLot,
+  currentMarketRate: number,
+  currentRateUnit: RateUnit,
+  weightPrecision: number = 3
+) {
+  const remWeight = roundTo(Math.max(0, Number(lot.remainingWeight) || 0), weightPrecision);
+  const histRatePerG = getRatePerGram(lot.historicalRate, lot.rateUnit);
+  const currRatePerG = getRatePerGram(currentMarketRate, currentRateUnit);
+  const historicalValue = roundTo(remWeight * histRatePerG, 2);
+  const currentMarketValue = roundTo(remWeight * currRatePerG, 2);
+  return {
+    remainingWeight: remWeight,
+    historicalRatePerGram: roundTo(histRatePerG, 2),
+    historicalValue,
+    currentRatePerGram: roundTo(currRatePerG, 2),
+    currentMarketValue,
+  };
+}
+
+export function settleMetalLotsFIFO(
+  lots: MetalOutstandingLot[],
+  settleWeight: number,
+  weightPrecision: number = 3
+) {
+  let remainingToSettle = Math.max(0, Number(settleWeight) || 0);
+  const updatedLots: MetalOutstandingLot[] = [];
+  const settlements: { lotId: string; referenceBillNumber: string; settledWeight: number; historicalValueSettled: number }[] = [];
+
+  for (const lot of lots) {
+    const lotRem = Math.max(0, Number(lot.remainingWeight) || 0);
+    if (remainingToSettle <= 0 || lotRem <= 0) {
+      updatedLots.push(lot);
+      continue;
+    }
+    const take = roundTo(Math.min(lotRem, remainingToSettle), weightPrecision);
+    const nextRem = roundTo(Math.max(0, lotRem - take), weightPrecision);
+    const histRatePerG = getRatePerGram(lot.historicalRate, lot.rateUnit);
+    const histSettled = roundTo(take * histRatePerG, 2);
+    const nextHistVal = roundTo(nextRem * histRatePerG, 2);
+
+    updatedLots.push({
+      ...lot,
+      settledWeight: roundTo((lot.settledWeight || 0) + take, weightPrecision),
+      remainingWeight: nextRem,
+      remainingHistoricalValue: nextHistVal,
+    });
+    settlements.push({
+      lotId: lot.lotId,
+      referenceBillNumber: lot.referenceBillNumber,
+      settledWeight: take,
+      historicalValueSettled: histSettled,
+    });
+    remainingToSettle = roundTo(Math.max(0, remainingToSettle - take), weightPrecision);
+  }
+
+  return { updatedLots, settlements, unallocatedWeight: remainingToSettle };
+}
+
 export interface JewelleryRateConfig {
   goldRate: number;
   goldRateUnit: RateUnit;
@@ -180,7 +253,9 @@ export function calculateJewelleryItem(
     labourAmount = roundTo(metalAmount * (lRate / 100), 2);
   }
 
-  const itemAmount = roundTo(metalAmount + labourAmount, 2);
+  const extraLab = Math.max(0, Number(input.labCharge) || 0);
+  const extraCustom = Math.max(0, Number(input.customAmount) || 0);
+  const itemAmount = roundTo(metalAmount + labourAmount + extraLab + extraCustom, 2);
 
   return {
     ...input,

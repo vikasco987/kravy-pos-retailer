@@ -121,6 +121,23 @@ export default function JewelleryInventoryPage() {
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirtyIds.length]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onFocus = () => {
+      if (document.visibilityState === "visible") fetchItems();
+    };
+    window.addEventListener("focus", onFocus);
+    let bc: BroadcastChannel | null = null;
+    if ("BroadcastChannel" in window) {
+      bc = new BroadcastChannel("kravy-jewellery-sync");
+      bc.onmessage = () => fetchItems();
+    }
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      bc?.close();
+    };
+  }, []);
+
   const saveSingleStock = async (id: string) => {
     const qty = Math.max(0, Math.floor(draftStocks[id] ?? 0));
     setSavingIds((prev) => ({ ...prev, [id]: true }));

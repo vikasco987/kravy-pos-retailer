@@ -146,7 +146,7 @@ export default function JewelleryPrintTemplate({
                 <span className="truncate">
                   {i + 1}. {it.itemName?.trim() || "Unnamed Item"} ({it.metalType[0]}) {(it as any).quantity > 1 ? `× ${(it as any).quantity}` : ""}
                 </span>
-                <span className="shrink-0">₹{(it.labourAmount || 0).toFixed(2)}</span>
+                <span className="shrink-0">₹{((it.itemAmount ?? it.labourAmount) || 0).toFixed(2)}</span>
               </div>
               <div className="flex flex-wrap justify-between gap-x-2 text-[9px] text-slate-700">
                 <span>Gross Wt.: {it.grossWeight.toFixed(3)}g</span>
@@ -157,28 +157,30 @@ export default function JewelleryPrintTemplate({
                 <span>Tunch: {it.tunch}%</span>
                 <span className="font-semibold text-black">Fine Wt.: {it.fineWeight.toFixed(3)}g</span>
               </div>
-              {(printCfg?.showMetalRate !== false || printCfg?.showLabourRate !== false) && (
-                <div className="flex flex-wrap justify-between gap-x-2 text-[9px] text-slate-700">
-                  {printCfg?.showMetalRate !== false && (
-                    <span>
-                      Metal Rate:{" "}
-                      {it.metalType === "GOLD"
+              <div className="flex flex-wrap justify-between gap-x-2 text-[9px] text-slate-700">
+                <span>
+                  Metal Value: ₹{(it.metalAmount || 0).toFixed(2)}
+                  {printCfg?.showMetalRate !== false &&
+                    ` (${
+                      it.metalType === "GOLD"
                         ? `₹${estimate.goldRate}${estimate.goldRateUnit === "PER_10G" ? "/10g" : "/g"}`
-                        : `₹${estimate.silverRate}${estimate.silverRateUnit === "PER_10G" ? "/10g" : "/kg"}`}
-                    </span>
-                  )}
-                  {printCfg?.showLabourRate !== false && (
-                    <span>
-                      Labour Rate:{" "}
-                      {(it as any).labourType === "PER_GRAM"
+                        : `₹${estimate.silverRate}${estimate.silverRateUnit === "PER_10G" ? "/10g" : "/kg"}`
+                    })`}
+                </span>
+                <span>
+                  Labour: ₹{(it.labourAmount || 0).toFixed(2)}
+                  {printCfg?.showLabourRate !== false &&
+                    ` (${
+                      (it as any).labourType === "PER_GRAM"
                         ? `₹${(it as any).labourRate ?? 0}/g`
+                        : (it as any).labourType === "PER_10G"
+                        ? `₹${(it as any).labourRate ?? 0}/10g`
                         : (it as any).labourType === "PERCENT"
                         ? `${(it as any).labourRate ?? 0}%`
-                        : `₹${(it as any).labourRate ?? 0}`}
-                    </span>
-                  )}
-                </div>
-              )}
+                        : `₹${(it as any).labourRate ?? 0}`
+                    })`}
+                </span>
+              </div>
             </div>
           ))}
       </div>
@@ -224,7 +226,7 @@ export default function JewelleryPrintTemplate({
                       : `₹${(it as any).labourRate ?? 0}`}
                   </td>
                 )}
-                <td className="py-1 px-0.5 text-right font-bold">₹{(it.labourAmount || 0).toFixed(0)}</td>
+                <td className="py-1 px-0.5 text-right font-bold">₹{((it.itemAmount ?? it.labourAmount) || 0).toFixed(2)}</td>
               </tr>
             ))}
           </tbody>
@@ -296,8 +298,16 @@ export default function JewelleryPrintTemplate({
           <span>Current Silver Fine: <strong>{estimate.totalSilverFine.toFixed(3)}g</strong></span>
         </div>
         <div className="flex justify-between">
+          <span>Total Metal Value:</span>
+          <strong>₹{estimate.items.reduce((s, it) => s + (it.metalAmount || 0), 0).toFixed(2)}</strong>
+        </div>
+        <div className="flex justify-between">
           <span>Total Labour / Making:</span>
           <strong>₹{estimate.totalLabour.toFixed(2)}</strong>
+        </div>
+        <div className="flex justify-between font-bold text-slate-900">
+          <span>Gross Bill Amount:</span>
+          <strong>₹{(estimate.items.reduce((s, it) => s + (it.metalAmount || 0), 0) + estimate.totalLabour).toFixed(2)}</strong>
         </div>
         {taxSettings?.gstEnabled && gstInfo && (
           <div className="border-t border-dashed border-slate-300 pt-1 space-y-0.5 text-[10px]">
@@ -349,13 +359,57 @@ export default function JewelleryPrintTemplate({
           <span>Jama Details:</span>
           <span>G: {estimate.jamaGoldWeight.toFixed(3)}g | S: {estimate.jamaSilverWeight.toFixed(3)}g | Cash: ₹{estimate.cashJama.toFixed(2)}</span>
         </div>
-        <div className="flex justify-between border-t-2 border-black pt-1 text-xs font-black">
-          <span>Remaining Baki:</span>
-          <span>
-            G: {estimate.bakiGold.toFixed(3)}g | S: {estimate.bakiSilver.toFixed(3)}g | ₹
-            {Math.max(0, Number(estimate.bakiCash || 0) - Number(estimate.paidAmount || 0)).toFixed(2)}
-          </span>
-        </div>
+        {(() => {
+          const paid = Math.max(0, Number(estimate.paidAmount || 0));
+          const labourSettled = Math.min(paid, Number(estimate.bakiCash || 0));
+          const remainingForGold = Math.max(0, paid - labourSettled);
+          const goldRatePerG =
+            estimate.goldRateUnit === "PER_10G"
+              ? Number(estimate.goldRate || 0) / 10
+              : Number(estimate.goldRate || 0);
+          const goldWeightSettled = goldRatePerG > 0 ? remainingForGold / goldRatePerG : 0;
+          const adjBakiGold = Math.max(0, Number(estimate.bakiGold || 0) - goldWeightSettled);
+          const adjBakiSilver = Math.max(0, Number(estimate.bakiSilver || 0));
+          const silverRatePerG =
+            estimate.silverRateUnit === "PER_10G"
+              ? Number(estimate.silverRate || 0) / 10
+              : estimate.silverRateUnit === "PER_KG"
+              ? Number(estimate.silverRate || 0) / 1000
+              : Number(estimate.silverRate || 0);
+          const adjBakiCash = Math.max(0, Number(estimate.bakiCash || 0) - labourSettled);
+          const goldHistVal = Math.max(0, adjBakiGold * goldRatePerG);
+          const silverHistVal = Math.max(0, adjBakiSilver * silverRatePerG);
+          const totalOutstanding = goldHistVal + silverHistVal + adjBakiCash;
+          return (
+            <div className="border-t-2 border-black pt-1.5 space-y-0.5 text-[11px]">
+              <div className="text-[10px] font-black uppercase text-slate-700">Remaining Baki Breakdown</div>
+              <div className="flex justify-between">
+                <span>Gold Outstanding ({adjBakiGold.toFixed(3)}g):</span>
+                <strong>₹{goldHistVal.toFixed(2)}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Silver Outstanding ({adjBakiSilver.toFixed(3)}g):</span>
+                <strong>₹{silverHistVal.toFixed(2)}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Labour / Cash Outstanding:</span>
+                <strong>₹{adjBakiCash.toFixed(2)}</strong>
+              </div>
+              <div className="flex justify-between border-t border-slate-300 pt-0.5 text-xs font-black">
+                <span>Total Outstanding Amount:</span>
+                <span>₹{totalOutstanding.toFixed(2)}</span>
+              </div>
+              {remainingForGold > 0 && goldWeightSettled > 0 && (
+                <div className="text-[10px] text-slate-600 flex justify-between">
+                  <span>Payment Allocation:</span>
+                  <span>
+                    Labour ₹{labourSettled.toFixed(2)} + Gold ₹{remainingForGold.toFixed(2)} ({goldWeightSettled.toFixed(3)}g)
+                  </span>
+                </div>
+              )}
+            </div>
+          );
+        })()}
         {(estimate.paidAmount !== undefined || estimate.paymentStatus) && (
           <div className="border-t border-dashed border-slate-400 pt-1.5 mt-1 space-y-0.5 text-[11px]">
             {Array.isArray(estimate.payments) && estimate.payments.length > 0 && (

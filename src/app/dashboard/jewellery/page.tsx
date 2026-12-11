@@ -437,6 +437,11 @@ export default function JewelleryEstimatePage() {
       if (res.ok) {
         setSavedEstimate(data);
         toast.success(`Rough Estimate ${data.billNumber} saved!`);
+        if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+          const bc = new BroadcastChannel("kravy-jewellery-sync");
+          bc.postMessage("refresh");
+          bc.close();
+        }
       } else {
         toast.error(data.error || "Failed to save estimate");
       }
@@ -550,7 +555,8 @@ export default function JewelleryEstimatePage() {
       }
     }
 
-    const payable = Math.max(0, Math.round(Number(savedEstimate?.netPayableAmount ?? summary.bakiCash ?? 0) * 100) / 100);
+    const basePayable = summary.optionalTotalValuationInRupees > 0 ? summary.optionalTotalValuationInRupees : summary.bakiCash;
+    const payable = Math.max(0, Math.round(Number(savedEstimate?.netPayableAmount || basePayable || 0) * 100) / 100);
     let paymentsToSave: PaymentEntryDraft[] = [];
     let paymentModeLabel = "Due";
 
@@ -618,6 +624,11 @@ export default function JewelleryEstimatePage() {
         }
         currentEstimate = estData;
         setSavedEstimate(estData);
+        if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+          const bc = new BroadcastChannel("kravy-jewellery-sync");
+          bc.postMessage("refresh");
+          bc.close();
+        }
       }
 
       if (paymentsToSave.length > 0) {
@@ -649,7 +660,7 @@ export default function JewelleryEstimatePage() {
         ? await attemptFinalBillPrint(currentEstimate)
         : { status: "SKIPPED" as const };
       const totalPaid = paymentsToSave.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-      const finalAmt = Math.max(0, Number(currentEstimate?.netPayableAmount ?? payable));
+      const finalAmt = Math.max(payable, Number(currentEstimate?.netPayableAmount ?? 0));
       const remDue = Math.max(0, Math.round((finalAmt - totalPaid) * 100) / 100);
 
       setBillSuccessData({
@@ -1050,7 +1061,7 @@ export default function JewelleryEstimatePage() {
                       </div>
                       <div className="flex justify-between px-2 py-1.5 rounded-lg bg-slate-50">
                         <span className="text-slate-600 font-bold">Labour</span>
-                        <span className="font-black text-slate-900">{formatINR(it.itemAmount)}</span>
+                        <span className="font-black text-slate-900">{formatINR(it.labourAmount)}</span>
                       </div>
                     </div>
 
@@ -1080,23 +1091,30 @@ export default function JewelleryEstimatePage() {
                 );
               })}
 
-              {/* Mobile Estimate Items Totals */}
+              {/* Mobile Estimate Items Amount Breakdown */}
               <div className="bg-slate-900 text-white rounded-2xl p-3.5 grid grid-cols-3 gap-2 text-center text-xs">
                 <div>
-                  <div className="text-[10px] text-slate-400 uppercase">Total Net</div>
-                  <div className="font-black">
-                    {calculatedItems.reduce((s, i) => s + i.netWeight, 0).toFixed(3)} g
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10px] text-amber-300 uppercase">Total Fine</div>
+                  <div className="text-[10px] text-amber-300 uppercase">Metal Value</div>
                   <div className="font-black text-amber-300">
-                    {calculatedItems.reduce((s, i) => s + i.fineWeight, 0).toFixed(3)} g
+                    {formatINR(calculatedItems.reduce((s, i) => s + i.metalAmount, 0))}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-slate-400 uppercase">Total Labour</div>
-                  <div className="font-black">₹{summary.totalLabour.toFixed(2)}</div>
+                  <div className="text-[10px] text-slate-400 uppercase">Labour</div>
+                  <div className="font-black">
+                    {formatINR(
+                      calculatedItems.reduce(
+                        (s, i) => s + i.labourAmount + (Number(i.labCharge) || 0) + (Number(i.customAmount) || 0),
+                        0
+                      )
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-emerald-400 uppercase">Total Payable</div>
+                  <div className="font-black text-emerald-400">
+                    {formatINR(calculatedItems.reduce((s, i) => s + i.itemAmount, 0))}
+                  </div>
                 </div>
               </div>
             </>
@@ -1539,19 +1557,48 @@ export default function JewelleryEstimatePage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
               <div className="bg-white/10 rounded-xl p-3 flex sm:block items-center justify-between">
                 <div className="text-[11px] sm:text-[10px] text-slate-300">Gold Baki</div>
-                <div className="text-base sm:text-lg font-black font-mono tabular-nums text-amber-300">{summary.bakiGold.toFixed(rates.weightPrecision)} g</div>
+                <div className="text-right sm:text-left">
+                  <div className="text-base sm:text-lg font-black font-mono tabular-nums text-amber-300">
+                    {summary.bakiGold.toFixed(rates.weightPrecision)} g
+                  </div>
+                  <div className="text-[10px] text-amber-200/80 font-mono">
+                    {formatINR(calculatedItems.reduce((s, i) => (i.metalType === "GOLD" ? s + i.metalAmount : s), 0))}
+                  </div>
+                </div>
               </div>
               <div className="bg-white/10 rounded-xl p-3 flex sm:block items-center justify-between">
                 <div className="text-[11px] sm:text-[10px] text-slate-300">Silver Baki</div>
-                <div className="text-base sm:text-lg font-black font-mono tabular-nums text-slate-200">{summary.bakiSilver.toFixed(rates.weightPrecision)} g</div>
+                <div className="text-right sm:text-left">
+                  <div className="text-base sm:text-lg font-black font-mono tabular-nums text-slate-200">
+                    {summary.bakiSilver.toFixed(rates.weightPrecision)} g
+                  </div>
+                  <div className="text-[10px] text-slate-300/80 font-mono">
+                    {formatINR(calculatedItems.reduce((s, i) => (i.metalType === "SILVER" ? s + i.metalAmount : s), 0))}
+                  </div>
+                </div>
               </div>
               <div className="bg-white/10 rounded-xl p-3 flex sm:block items-center justify-between">
-                <div className="text-[11px] sm:text-[10px] text-slate-300">Cash Baki</div>
-                <div className="text-base sm:text-lg font-black font-mono tabular-nums text-emerald-300">₹{summary.bakiCash.toFixed(2)}</div>
+                <div className="text-[11px] sm:text-[10px] text-slate-300">Labour / Cash Baki</div>
+                <div className="text-base sm:text-lg font-black font-mono tabular-nums text-emerald-300">
+                  {formatINR(summary.bakiCash)}
+                </div>
               </div>
             </div>
-            <div className="text-xs text-slate-400 pt-2">
-              Optional Valuation at Current Bhav: <strong className="text-white">₹{summary.optionalTotalValuationInRupees.toFixed(2)}</strong>
+            <div className="bg-white/10 border border-white/15 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs mt-2">
+              <span className="text-slate-300 font-bold">Total Amount Baki</span>
+              <strong className="text-base font-black text-white">
+                {formatINR(
+                  Math.max(
+                    0,
+                    calculatedItems.reduce((s, i) => s + i.itemAmount, 0) -
+                      (selectedPaymentMode === "DUE"
+                        ? 0
+                        : selectedPaymentMode === "SPLIT"
+                        ? splitEntries.reduce((s, e) => s + (Number(e.amount) || 0), 0)
+                        : Number(inlineReceivedAmount) || 0)
+                  )
+                )}
+              </strong>
             </div>
             {taxSettings.gstEnabled && (() => {
               const gst = calculateJewelleryGst(summary.bakiCash, taxSettings.defaultGstPercent, taxSettings.gstMode);
@@ -1850,7 +1897,7 @@ export default function JewelleryEstimatePage() {
               Math.max(
                 0,
                 Math.round(
-                  ((Number(netPayableAmount) || 0) -
+                  ((Number(summary.optionalTotalValuationInRupees > 0 ? summary.optionalTotalValuationInRupees : netPayableAmount) || 0) -
                     (selectedPaymentMode === "DUE"
                       ? 0
                       : selectedPaymentMode === "SPLIT"
@@ -1868,8 +1915,9 @@ export default function JewelleryEstimatePage() {
                       selectedPaymentMode === "SPLIT"
                         ? splitEntries.reduce((s, e) => s + (Number(e.amount) || 0), 0)
                         : Number(inlineReceivedAmount) || 0;
-                    const rem = (Number(netPayableAmount) || 0) - paid;
-                    if (rem <= 0.5 && (Number(netPayableAmount) || 0) > 0) return "PAID";
+                    const totalBill = Number(summary.optionalTotalValuationInRupees > 0 ? summary.optionalTotalValuationInRupees : netPayableAmount) || 0;
+                    const rem = totalBill - paid;
+                    if (rem <= 0.5 && totalBill > 0) return "PAID";
                     if (paid > 0) return "PARTIAL";
                     return "UNPAID";
                   })()),
@@ -1913,7 +1961,11 @@ export default function JewelleryEstimatePage() {
             </div>
             <div className="px-5 pb-4 flex-1 min-h-0 overflow-y-auto">
               <JewelleryInlinePayment
-                payableAmount={Number(savedEstimate?.netPayableAmount ?? summary.bakiCash ?? 0)}
+                payableAmount={Number(
+                  savedEstimate?.netPayableAmount ||
+                    (summary.optionalTotalValuationInRupees > 0 ? summary.optionalTotalValuationInRupees : summary.bakiCash) ||
+                    0
+                )}
                 selectedMode={selectedPaymentMode}
                 onSelectMode={setSelectedPaymentMode}
                 receivedAmount={inlineReceivedAmount}
@@ -2323,8 +2375,14 @@ export default function JewelleryEstimatePage() {
                 </div>
                 <div className="flex justify-between items-center pt-1.5 border-t border-slate-200">
                   <span className="font-bold text-slate-700">Calculated Labour Amount</span>
-                  <span className="text-base font-black text-slate-900">
-                    ₹{(calculatedItems[mobileEditIdx]?.labourAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <span className="text-sm font-black text-slate-900">
+                    {formatINR(calculatedItems[mobileEditIdx]?.labourAmount || 0)}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center pt-1 border-t border-slate-200">
+                  <span className="font-black text-slate-800">Final Item Amount</span>
+                  <span className="text-base font-black text-emerald-700">
+                    {formatINR(calculatedItems[mobileEditIdx]?.itemAmount || 0)}
                   </span>
                 </div>
               </div>

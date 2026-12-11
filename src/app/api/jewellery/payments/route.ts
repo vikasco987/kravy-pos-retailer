@@ -182,6 +182,55 @@ export async function POST(req: Request) {
               status: paymentStatus === "PAID" ? "SETTLED" : est.status,
             },
           });
+
+          // Explicit FIFO allocation to older unpaid bills only when confirmed via allocationMode
+          const settledOldBills: { billNumber: string; allocated: number; remainingDue: number }[] = [];
+          const allocMode = String(body.allocationMode || "OLD_FIRST");
+          const explicitOldAlloc =
+            body.oldBalanceAllocationAmount !== undefined
+              ? Math.max(0, Number(body.oldBalanceAllocationAmount) || 0)
+              : Number(est.oldCashBalance || 0);
+
+          if (
+            allocMode !== "CURRENT_ONLY" &&
+            paymentStatus === "PAID" &&
+            est.partyId &&
+            explicitOldAlloc > 0
+          ) {
+            let toAllocate = explicitOldAlloc;
+            const olderUnpaid = await txClient.jewelleryEstimate.findMany({
+              where: {
+                clerkUserId,
+                partyId: est.partyId,
+                id: { not: est.id },
+                remainingDue: { gt: 0 },
+              },
+              orderBy: { createdAt: "asc" },
+            });
+            for (const oldEst of olderUnpaid) {
+              if (toAllocate <= 0.5) break;
+              const oldDue = Number(oldEst.remainingDue || 0);
+              const settleAmt = Math.min(oldDue, toAllocate);
+              const nextOldDue = Math.max(0, Math.round((oldDue - settleAmt) * 100) / 100);
+              const nextOldPaid = Math.round((Number(oldEst.paidAmount || 0) + settleAmt) * 100) / 100;
+              await txClient.jewelleryEstimate.update({
+                where: { id: oldEst.id },
+                data: {
+                  paidAmount: nextOldPaid,
+                  remainingDue: nextOldDue,
+                  paymentStatus: nextOldDue <= 0.5 ? "PAID" : "PARTIAL",
+                  status: nextOldDue <= 0.5 ? "SETTLED" : oldEst.status,
+                },
+              });
+              settledOldBills.push({
+                billNumber: oldEst.billNumber,
+                allocated: settleAmt,
+                remainingDue: nextOldDue,
+              });
+              toAllocate = Math.max(0, toAllocate - settleAmt);
+            }
+          }
+          return { created, updatedEstimate, settledOldBills };
         }
       }
 
@@ -192,6 +241,7 @@ export async function POST(req: Request) {
       success: true,
       transactions: result.created,
       estimate: result.updatedEstimate,
+      settledOldBills: (result as any).settledOldBills || [],
     });
   } catch (err: any) {
     console.error("POST /api/jewellery/payments error:", err);
