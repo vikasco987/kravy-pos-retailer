@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CheckCircle2, Printer, Plus, FileText, AlertTriangle, Sparkles, Edit3 } from "lucide-react";
+import { CheckCircle2, Printer, Plus, FileText, AlertTriangle, Sparkles, Edit3, MessageSquare } from "lucide-react";
+import { toast } from "sonner";
 import type { PaymentEntryDraft } from "./JewelleryPaymentModal";
 
 export interface JewelleryBillSuccessData {
@@ -34,7 +35,75 @@ export default function JewelleryBillSuccessModal({
   onViewInvoice,
   onRetryPrint,
 }: JewelleryBillSuccessModalProps) {
+  const [sendingWa, setSendingWa] = useState(false);
+  const autoSentRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!data?.estimate) return;
+    const billNo = String(data.estimate.billNumber || "");
+    const rawPhone = String(data.estimate.customerPhone || "").replace(/\D/g, "");
+    if (!billNo || rawPhone.length < 10 || autoSentRef.current === billNo) return;
+
+    autoSentRef.current = billNo;
+    (async () => {
+      try {
+        const cRes = await fetch("/api/whatsapp/connection");
+        if (!cRes.ok) return;
+        const cData = await cRes.json();
+        if (cData?.status === "CONNECTED" && cData?.autoShareInvoices) {
+          await fetch("/api/whatsapp/messages", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              invoiceId: billNo,
+              recipientNumber: rawPhone,
+              messageType: "INVOICE_PDF",
+            }),
+          });
+        }
+      } catch {
+        // Non-blocking
+      }
+    })();
+  }, [data]);
+
   if (!data || typeof document === "undefined") return null;
+
+  const handleWhatsAppShare = async () => {
+    const billNo = String(data.estimate?.billNumber || "JWL/BILL");
+    const rawPhone = String(data.estimate?.customerPhone || "").replace(/\D/g, "");
+    setSendingWa(true);
+    try {
+      const cRes = await fetch("/api/whatsapp/connection");
+      const cData = cRes.ok ? await cRes.json() : null;
+      if (cData?.status === "CONNECTED" && rawPhone.length >= 10) {
+        const mRes = await fetch("/api/whatsapp/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            invoiceId: billNo,
+            recipientNumber: rawPhone,
+            messageType: "INVOICE_PDF",
+          }),
+        });
+        if (mRes.ok) {
+          toast.success("WhatsApp invoice queued automatically!");
+          return;
+        }
+      }
+    } catch {
+      // Fallback to wa.me
+    } finally {
+      setSendingWa(false);
+    }
+
+    const msg = `Hello ${data.customerName},\n\nYour Jewellery Invoice ${billNo} is ready.\nFinal Bill: ₹${data.finalBillAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}\n\nThank you for your business!`;
+    const waPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
+    const url = waPhone
+      ? `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
 
   const isPrintFailed = data.printStatus === "FAILED";
 
@@ -166,6 +235,16 @@ export default function JewelleryBillSuccessModal({
             >
               <Printer size={14} />
               {retryingPrint ? "Printing..." : isPrintFailed ? "Retry Print" : "Re-Print"}
+            </button>
+
+            <button
+              type="button"
+              disabled={sendingWa}
+              onClick={handleWhatsAppShare}
+              className="w-full py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-black flex items-center justify-center gap-1.5 disabled:opacity-60"
+            >
+              <MessageSquare size={14} />
+              {sendingWa ? "Sending..." : "Share on WhatsApp"}
             </button>
 
             <div className="grid grid-cols-3 gap-2">

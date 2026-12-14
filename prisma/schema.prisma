@@ -1344,15 +1344,36 @@ model JewelleryItemMaster {
   clerkUserId       String
   itemName          String
   sku               String?
+  hsnCode           String?
+  unit              String   @default("PIECES (Pcs)")
+  secondaryUnit     String?
+  conversionFactor  Float?
   barcode           String?
   imageUrl          String?
+  images            String[] @default([])
   description       String?
   category          String   @default("Other Items")
   metalType         String   @default("GOLD") // "GOLD" | "SILVER"
   defaultTunch      Float    @default(91.6)
   defaultLabourType String   @default("PER_GRAM") // "PER_GRAM" | "FIXED" | "PERCENT"
   defaultLabourRate Float    @default(0)
+  taxType           String   @default("EXCLUSIVE") // "INCLUSIVE" | "EXCLUSIVE"
+  gstPercent        Float    @default(3)
+  salePrice         Float    @default(0)
+  saleTaxType       String   @default("WITHOUT_TAX") // "WITHOUT_TAX" | "WITH_TAX"
+  saleDiscount      Float    @default(0)
+  saleDiscountType  String   @default("PERCENT") // "PERCENT" | "FIXED"
+  wholesalePrice    Float?
+  wholesaleTaxType  String   @default("WITHOUT_TAX")
+  minWholesaleQty   Float?
+  purchasePrice     Float    @default(0)
+  purchaseTaxType   String   @default("WITHOUT_TAX")
+  taxRateLabel      String   @default("None")
   stockQty          Int      @default(0)
+  openingQty        Float    @default(0)
+  openingPrice      Float    @default(0)
+  openingDate       DateTime?
+  location          String?
   lowStockThreshold Int      @default(5)
   isActive          Boolean  @default(true)
   createdAt         DateTime @default(now())
@@ -1360,6 +1381,62 @@ model JewelleryItemMaster {
 
   @@index([clerkUserId, itemName])
   @@index([clerkUserId, barcode])
+}
+
+model JewelleryCustomUnit {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  clerkUserId  String
+  name         String
+  abbreviation String?
+  createdAt    DateTime @default(now())
+
+  @@unique([clerkUserId, name])
+  @@index([clerkUserId])
+}
+
+model JewelleryPartyGroup {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  clerkUserId String
+  name        String
+  createdAt   DateTime @default(now())
+
+  @@unique([clerkUserId, name])
+  @@index([clerkUserId])
+}
+
+model WhatsAppConnection {
+  id                          String    @id @default(auto()) @map("_id") @db.ObjectId
+  businessProfileId           String    @unique @db.ObjectId
+  phoneNumber                 String?
+  status                      String    @default("DISCONNECTED") // DISCONNECTED | INITIALIZING | QR_REQUIRED | AUTHENTICATING | CONNECTED | RECONNECTING | SESSION_EXPIRED | ERROR
+  autoShareInvoices           Boolean   @default(false)
+  qrCode                      String?
+  qrExpiresAt                 DateTime?
+  encryptedAuthStateReference String?
+  lastConnectedAt             DateTime?
+  lastDisconnectedAt          DateTime?
+  lastError                   String?
+  createdAt                   DateTime  @default(now())
+  updatedAt                   DateTime  @updatedAt
+}
+
+model WhatsAppMessage {
+  id                String    @id @default(auto()) @map("_id") @db.ObjectId
+  businessProfileId String    @db.ObjectId
+  customerId        String?   @db.ObjectId
+  invoiceId         String
+  recipientNumber   String
+  messageType       String    @default("INVOICE_PDF")
+  status            String    @default("PENDING") // PENDING | PROCESSING | SENT | FAILED
+  retryCount        Int       @default(0)
+  providerMessageId String?
+  errorMessage      String?
+  sentAt            DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@unique([businessProfileId, invoiceId])
+  @@index([businessProfileId, status])
+  @@index([businessProfileId, createdAt])
 }
 
 

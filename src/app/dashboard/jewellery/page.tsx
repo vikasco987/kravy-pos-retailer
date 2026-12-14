@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, Printer, Settings, Save, RefreshCw, Download, ChevronDown, Wallet, Coins, Bluetooth, ScanLine, Minus, CheckCircle2, ArrowLeft } from "lucide-react";
+import { Plus, Trash2, Printer, Settings, Save, RefreshCw, Download, ChevronDown, Wallet, Coins, Bluetooth, ScanLine, Minus, CheckCircle2, ArrowLeft, MessageSquare } from "lucide-react";
 import {
   ensurePrinterConnected,
   disconnectPrinter,
@@ -1724,6 +1724,47 @@ export default function JewelleryEstimatePage() {
             className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
           >
             <Download size={14} /> Download PDF (A4)
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              const rawPhone = String(customerPhone || savedEstimate?.customerPhone || "").replace(/\D/g, "");
+              const billNo = savedEstimate?.billNumber || "JWL/PREVIEW";
+              const totalAmt = formatINR(Number(savedEstimate?.netPayableAmount ?? basePayable ?? 0));
+              const custName = customerName || savedEstimate?.customerName || "Customer";
+
+              try {
+                const cRes = await fetch("/api/whatsapp/connection");
+                const cData = cRes.ok ? await cRes.json() : null;
+                if (cData?.status === "CONNECTED" && rawPhone.length >= 10) {
+                  const mRes = await fetch("/api/whatsapp/messages", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      invoiceId: billNo,
+                      recipientNumber: rawPhone,
+                      messageType: "INVOICE_PDF",
+                    }),
+                  });
+                  if (mRes.ok) {
+                    toast.success("WhatsApp message queued automatically!");
+                    return;
+                  }
+                }
+              } catch {
+                // Fallback to wa.me chat
+              }
+
+              const msg = `Hello ${custName},\n\nYour Jewellery Invoice ${billNo} is ready.\nTotal Amount: ${totalAmt}\n\nThank you for your business!`;
+              const waPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
+              const url = waPhone
+                ? `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`
+                : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+              window.open(url, "_blank", "noopener,noreferrer");
+            }}
+            className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-green-600 text-white text-xs font-bold hover:bg-green-700"
+          >
+            <MessageSquare size={14} /> WhatsApp
           </button>
           <button
             type="button"

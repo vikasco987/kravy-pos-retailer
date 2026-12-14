@@ -148,6 +148,7 @@ const navGroups = [
       { icon: <LayoutGrid size={18} />, label: "Counters & QR Manager", href: "/dashboard/tables" },
       { icon: <Receipt size={18} />, label: "Past Bills / History", href: "/dashboard/billing" },
       { icon: <Fuel size={18} />, label: "Fuel Billing", href: "/dashboard/fuel" },
+      { icon: <LayoutDashboard size={18} />, label: "Dashboard", href: "/dashboard/jewellery/dashboard" },
       { icon: <Gem size={18} />, label: "Estimates & Billing", href: "/dashboard/jewellery/select" },
       { icon: <Package size={18} />, label: "Items", href: "/dashboard/jewellery/items" },
       { icon: <Package size={18} />, label: "Stock Management", href: "/dashboard/jewellery/inventory" },
@@ -157,6 +158,7 @@ const navGroups = [
       { icon: <TrendingUp size={18} />, label: "Reports & Analytics", href: "/dashboard/jewellery/reports" },
       { icon: <Printer size={18} />, label: "Printing Settings", href: "/dashboard/jewellery/print-settings" },
       { icon: <TrendingUp size={18} />, label: "Tax Management", href: "/dashboard/jewellery/tax-management" },
+      { icon: <Settings size={18} />, label: "Settings", href: "/dashboard/jewellery/settings" },
     ]
   },
   {
@@ -221,7 +223,7 @@ const navGroups = [
       { icon: <UserCircle size={18} />, label: "Business Profile", href: "/dashboard/profile", roles: ["ADMIN", "SELLER", "STAFF"] },
       { icon: <Mail size={18} />, label: "Gmail Integration", href: "/dashboard/integration/gmail", roles: ["ADMIN", "SELLER"] },
       { icon: <Sliders size={18} />, label: "Sidebar Menu Layout", href: "/dashboard/settings/sidebar", roles: ["ADMIN", "SELLER", "STAFF"] },
-      { icon: <MessageSquare size={18} />, label: "WhatsApp Wallet", href: "/dashboard/settings/whatsapp", roles: ["ADMIN", "SELLER", "STAFF"] },
+      { icon: <MessageSquare size={18} />, label: "WhatsApp Connect", href: "/dashboard/settings/whatsapp", roles: ["ADMIN", "SELLER", "STAFF"] },
       { icon: <Printer size={18} />, label: "Printing Setup", href: "/dashboard/settings/printing", roles: ["ADMIN", "SELLER", "STAFF"] },
       { icon: <Smartphone size={18} />, label: "App Settings", href: "/dashboard/admin/app-settings", roles: ["ADMIN"] },
       { icon: <Database size={18} />, label: "Backups", href: "/dashboard/admin/backup", roles: ["ADMIN"] },
@@ -1066,6 +1068,7 @@ export default function Sidebar({ profile, isMobile = false, onClose }: { profil
             if (item.label === "Reports & Analytics" && !activeProfile?.jewelleryManagement) return false;
             if (item.label === "Printing Settings" && !activeProfile?.jewelleryManagement) return false;
             if (item.label === "Tax Management" && !activeProfile?.jewelleryManagement) return false;
+            if (item.label === "Settings" && item.href === "/dashboard/jewellery/settings" && !activeProfile?.jewelleryManagement) return false;
             if (item.label === "Hotel Room Stay" && !hotelManagementEnabled) return false;
 
             // 2. Global Admin Bypass - Show everything else to administrators

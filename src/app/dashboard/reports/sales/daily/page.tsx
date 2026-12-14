@@ -141,6 +141,9 @@ export default async function DailySalesReportPage({
 
   // Profile data
   const profile = await prisma.businessProfile.findFirst({ where: { userId: effectiveId }, orderBy: { createdAt: 'asc' } });
+  const isRestaurant = ["restaurant", "cafe", "hotel", "bakery", "cloud_kitchen", "food"].some((k) =>
+    String(profile?.businessType || "").toLowerCase().includes(k)
+  );
   const businessName = profile?.businessName || "Your Business";
 
   // Build where clause
@@ -340,13 +343,17 @@ export default async function DailySalesReportPage({
         <div style={{ background: "var(--kravy-bg-2)", border: "1px solid var(--kravy-border)", borderRadius: "24px" }} className="p-4 sm:p-6 lg:p-8">
           <h3 className="text-base sm:text-lg font-extrabold mb-4 sm:mb-6 text-[var(--kravy-text-primary)]">Summary breakdowns</h3>
           <BreakdownRow sym={sym} dotColor="#3B82F6" label="Counter / POS" count={types.COUNTER.c} revenue={types.COUNTER.r} />
-          <BreakdownRow sym={sym} dotColor="#10B981" label="Dine-in" count={types.DINEIN.c} revenue={types.DINEIN.r} />
-          <BreakdownRow sym={sym} dotColor="#F59E0B" label="Takeaway" count={types.TAKEAWAY.c} revenue={types.TAKEAWAY.r} />
-          <BreakdownRow sym={sym} dotColor="#EF4444" label="Home Delivery" count={types.DELIVERY.c} revenue={types.DELIVERY.r} />
-          <div style={{ height: "1px", background: "var(--kravy-border)", margin: "16px 0" }} />
-          <h4 style={{ fontSize: "0.8rem", fontWeight: 800, marginBottom: "12px", color: "#FF6B35", textTransform: "uppercase", letterSpacing: "0.5px" }}>External Platforms (Gmail Synced)</h4>
-          <BreakdownRow sym={sym} dotColor="#EA4335" label="Zomato" count={zomatoOrders} revenue={zomatoRevenue} />
-          <BreakdownRow sym={sym} dotColor="#FC8019" label="Swiggy" count={swiggyOrders} revenue={swiggyRevenue} />
+          {isRestaurant && (
+            <>
+              <BreakdownRow sym={sym} dotColor="#10B981" label="Dine-in" count={types.DINEIN.c} revenue={types.DINEIN.r} />
+              <BreakdownRow sym={sym} dotColor="#F59E0B" label="Takeaway" count={types.TAKEAWAY.c} revenue={types.TAKEAWAY.r} />
+              <BreakdownRow sym={sym} dotColor="#EF4444" label="Home Delivery" count={types.DELIVERY.c} revenue={types.DELIVERY.r} />
+              <div style={{ height: "1px", background: "var(--kravy-border)", margin: "16px 0" }} />
+              <h4 style={{ fontSize: "0.8rem", fontWeight: 800, marginBottom: "12px", color: "#FF6B35", textTransform: "uppercase", letterSpacing: "0.5px" }}>External Platforms (Gmail Synced)</h4>
+              <BreakdownRow sym={sym} dotColor="#EA4335" label="Zomato" count={zomatoOrders} revenue={zomatoRevenue} />
+              <BreakdownRow sym={sym} dotColor="#FC8019" label="Swiggy" count={swiggyOrders} revenue={swiggyRevenue} />
+            </>
+          )}
           <div style={{ height: "1px", background: "var(--kravy-border)", margin: "16px 0" }} />
           <BreakdownRow sym={sym} dotColor="#10B981" label="Cash Payments" count={payments.CASH.c} revenue={payments.CASH.r} />
           <BreakdownRow sym={sym} dotColor="#8B5CF6" label="UPI Payments" count={payments.UPI.c} revenue={payments.UPI.r} />

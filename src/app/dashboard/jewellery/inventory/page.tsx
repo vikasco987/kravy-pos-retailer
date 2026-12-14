@@ -1,9 +1,12 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
-import { Package, AlertTriangle, Search, Plus, Minus, Printer, RefreshCw, Settings, Save } from "lucide-react";
+import { createPortal } from "react-dom";
+import Link from "next/link";
+import { Package, AlertTriangle, Search, Plus, Minus, Printer, RefreshCw, Settings, Save, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import JewelleryItem360Modal from "@/components/jewellery/JewelleryItem360Modal";
+import { MobileBottomSheet } from "@/components/ui/MobileBottomSheet";
 
 const CODE39_MAP: Record<string, string> = {
   "0": "nnnwwnwnn", "1": "wnnwnnnnw", "2": "nnwwnnnnw", "3": "wnwwnnnnn",
@@ -44,6 +47,12 @@ function BarcodeSvg({ value }: { value: string }) {
 export default function JewelleryInventoryPage() {
   const [items, setItems] = useState<any[]>([]);
   const [item360Id, setItem360Id] = useState<string | null>(null);
+  const [adjustTarget, setAdjustTarget] = useState<any | null>(null);
+  const [adjustType, setAdjustType] = useState<"INCREASE" | "DECREASE">("INCREASE");
+  const [adjustQty, setAdjustQty] = useState("1");
+  const [adjustReason, setAdjustReason] = useState("Physical Count Correction");
+  const [adjustRemarks, setAdjustRemarks] = useState("");
+  const [savingAdjust, setSavingAdjust] = useState(false);
   const [savedStocks, setSavedStocks] = useState<Record<string, number>>({});
   const [draftStocks, setDraftStocks] = useState<Record<string, number>>({});
   const [savingIds, setSavingIds] = useState<Record<string, boolean>>({});
@@ -51,6 +60,7 @@ export default function JewelleryInventoryPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"ALL" | "LOW" | "OUT" | "IN">("ALL");
+  const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [showLowStockWarning, setShowLowStockWarning] = useState(true);
   const [allowZeroStockBilling, setAllowZeroStockBilling] = useState(true);
   const [labelItem, setLabelItem] = useState<any | null>(null);
@@ -195,10 +205,23 @@ export default function JewelleryInventoryPage() {
     }
   };
 
+  const categories = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const it of items) {
+      const cat = String(it.category || "Other Items").trim() || "Other Items";
+      map.set(cat, (map.get(cat) || 0) + 1);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [items]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items
       .filter((it) => {
+        if (selectedCategory !== "ALL") {
+          const cat = String(it.category || "Other Items").trim() || "Other Items";
+          if (cat !== selectedCategory) return false;
+        }
         const qty = Number(it.stockQty || 0);
         const thresh = Number(it.lowStockThreshold ?? 5);
         if (filter === "OUT") return qty <= 0;
@@ -316,8 +339,49 @@ export default function JewelleryInventoryPage() {
         </div>
       </div>
 
-      {/* Search & Filter */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 print:hidden">
+      {/* Left Categories + Right Inventory List */}
+      <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-4 items-start print:hidden">
+        {/* Left Categories Sidebar */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-1">
+          <div className="px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400">
+            Categories
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedCategory("ALL")}
+            className={`w-full px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center justify-between transition-colors ${
+              selectedCategory === "ALL"
+                ? "bg-blue-50 text-blue-700 border-l-4 border-blue-600"
+                : "text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <span>All Categories</span>
+            <span className="text-[11px] font-mono opacity-75">{items.length}</span>
+          </button>
+          <div className="max-h-[420px] overflow-y-auto space-y-0.5">
+            {categories.map(([cat, count]) => {
+              const active = selectedCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`w-full px-3 py-2 rounded-xl text-left text-xs font-semibold flex items-center justify-between transition-colors ${
+                    active
+                      ? "bg-blue-50 text-blue-700 border-l-4 border-blue-600 font-bold"
+                      : "text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  <span className="truncate">{cat}</span>
+                  <span className="text-[11px] font-mono opacity-75 ml-2 shrink-0">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Right: Search & Filter + Inventory List */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -390,40 +454,22 @@ export default function JewelleryInventoryPage() {
                 </div>
 
                 <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1">
-                    <button
-                      type="button"
-                      onClick={() => setDraftQty(it.id, qty - 1)}
-                      className="w-7 h-7 rounded-lg hover:bg-slate-100 flex items-center justify-center"
-                    >
-                      <Minus size={13} />
-                    </button>
-                    <input
-                      type="number"
-                      min="0"
-                      value={qty}
-                      onChange={(e) => setDraftQty(it.id, Number(e.target.value) || 0)}
-                      className="w-12 text-center text-xs font-black focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setDraftQty(it.id, qty + 1)}
-                      className="w-7 h-7 rounded-lg hover:bg-slate-100 flex items-center justify-center"
-                    >
-                      <Plus size={13} />
-                    </button>
+                  <div className="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-black text-slate-800 shrink-0">
+                    Stock: {it.stockQty ?? 0}
                   </div>
-
-                  {isDirty && (
-                    <button
-                      type="button"
-                      disabled={isSavingItem}
-                      onClick={() => saveSingleStock(it.id)}
-                      className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"
-                    >
-                      <Save size={13} /> {isSavingItem ? "Saving..." : "Save"}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdjustTarget(it);
+                      setAdjustType("INCREASE");
+                      setAdjustQty("1");
+                      setAdjustReason("Physical Count Correction");
+                      setAdjustRemarks("");
+                    }}
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5 shrink-0"
+                  >
+                    <SlidersHorizontal size={13} /> Adjust Stock
+                  </button>
 
                   <button
                     type="button"
@@ -432,37 +478,188 @@ export default function JewelleryInventoryPage() {
                   >
                     <Printer size={13} /> Print Label
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setItem360Id(it.id)}
+                  <Link
+                    href={`/dashboard/jewellery/inventory/${it.id}`}
                     className="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold shrink-0"
                   >
                     History / 360°
-                  </button>
+                  </Link>
                 </div>
               </div>
             );
           })}
         </div>
+        </div>
       </div>
 
       {/* Printable Barcode Label (50mm x 25mm) */}
-      {labelItem && (
-        <>
-          <style>{`@media print { @page { size: 50mm 25mm; margin: 0; } html, body { margin: 0 !important; padding: 0 !important; } }`}</style>
-          <div className="hidden print:flex flex-col items-center justify-center w-[50mm] h-[25mm] px-2.5 py-1 box-border text-center font-mono bg-white overflow-hidden">
-            <div className="text-[10px] font-black leading-tight truncate w-full">{labelItem.itemName}</div>
-            <div className="text-[8px] leading-tight mb-0.5">
-              {labelItem.metalType} • Tunch {labelItem.defaultTunch}%
-            </div>
-            <BarcodeSvg value={labelItem.barcode || labelItem.sku || labelItem.id.slice(-6)} />
-            <div className="text-[9px] font-bold tracking-wider leading-tight mt-0.5">
-              {labelItem.barcode || labelItem.sku || labelItem.id.slice(-6)}
-            </div>
+      {labelItem && typeof document !== "undefined" && createPortal(
+        <div id="jewellery-barcode-print-root" className="hidden print:flex flex-col items-center justify-center w-[50mm] h-[25mm] px-2.5 py-1 box-border text-center font-mono bg-white overflow-hidden">
+          <style>{`
+            @media print {
+              @page { size: 50mm 25mm; margin: 0; }
+              html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+              body > *:not(#jewellery-barcode-print-root) { display: none !important; }
+              #jewellery-barcode-print-root { display: flex !important; }
+            }
+          `}</style>
+          <div className="text-[10px] font-black leading-tight truncate w-full">{labelItem.itemName}</div>
+          <div className="text-[8px] leading-tight mb-0.5">
+            {labelItem.metalType} • Tunch {labelItem.defaultTunch}%
           </div>
-        </>
+          <BarcodeSvg value={labelItem.barcode || labelItem.sku || labelItem.id.slice(-6)} />
+          <div className="text-[9px] font-bold tracking-wider leading-tight mt-0.5">
+            {labelItem.barcode || labelItem.sku || labelItem.id.slice(-6)}
+          </div>
+        </div>,
+        document.body
       )}
       <JewelleryItem360Modal itemId={item360Id} onClose={() => setItem360Id(null)} />
+
+      <MobileBottomSheet
+        open={Boolean(adjustTarget)}
+        onClose={() => setAdjustTarget(null)}
+        maxWidthClass="md:max-w-[460px]"
+        title="Adjust Stock"
+        subtitle={adjustTarget ? `${adjustTarget.itemName} (Current: ${adjustTarget.stockQty ?? 0})` : ""}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setAdjustTarget(null)}
+              className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={savingAdjust}
+              onClick={async () => {
+                if (!adjustTarget) return;
+                const delta = Math.max(1, Math.floor(Number(adjustQty) || 0));
+                if (!delta) {
+                  toast.error("Enter a valid quantity");
+                  return;
+                }
+                const current = Number(adjustTarget.stockQty ?? 0);
+                const nextStock =
+                  adjustType === "INCREASE" ? current + delta : Math.max(0, current - delta);
+                setSavingAdjust(true);
+                try {
+                  const res = await fetch(`/api/jewellery/items/${adjustTarget.id}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      stockQty: nextStock,
+                      reason: `${adjustReason}${adjustRemarks.trim() ? ` - ${adjustRemarks.trim()}` : ""}`,
+                    }),
+                  });
+                  if (res.ok) {
+                    toast.success("Stock adjusted & recorded in history");
+                    setAdjustTarget(null);
+                    loadItems();
+                  } else {
+                    toast.error("Failed to adjust stock");
+                  }
+                } catch {
+                  toast.error("Network error");
+                } finally {
+                  setSavingAdjust(false);
+                }
+              }}
+              className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
+            >
+              {savingAdjust ? "Saving..." : "Save Adjustment"}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setAdjustType("INCREASE");
+                setAdjustReason("Opening Stock");
+              }}
+              className={`py-2 rounded-xl text-xs font-bold border ${
+                adjustType === "INCREASE"
+                  ? "bg-emerald-50 border-emerald-500 text-emerald-700"
+                  : "bg-white border-slate-200 text-slate-600"
+              }`}
+            >
+              + Increase Stock
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAdjustType("DECREASE");
+                setAdjustReason("Damage / Broken");
+              }}
+              className={`py-2 rounded-xl text-xs font-bold border ${
+                adjustType === "DECREASE"
+                  ? "bg-rose-50 border-rose-500 text-rose-700"
+                  : "bg-white border-slate-200 text-slate-600"
+              }`}
+            >
+              - Decrease Stock
+            </button>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-500 mb-1">Quantity</label>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              value={adjustQty}
+              onChange={(e) => setAdjustQty(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-500 mb-1">Reason</label>
+            <select
+              value={adjustReason}
+              onChange={(e) => setAdjustReason(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold"
+            >
+              {adjustType === "INCREASE" ? (
+                <>
+                  <option value="Opening Stock">Opening Stock</option>
+                  <option value="Purchase / GRN">Purchase / GRN</option>
+                  <option value="Sales Return">Sales Return</option>
+                  <option value="Karigar / Workshop Return">Karigar / Workshop Return</option>
+                  <option value="Physical Count Surplus">Physical Count Surplus</option>
+                  <option value="Other">Other</option>
+                </>
+              ) : (
+                <>
+                  <option value="Damage / Broken">Damage / Broken</option>
+                  <option value="Missing / Theft">Missing / Theft</option>
+                  <option value="Purchase Return">Purchase Return</option>
+                  <option value="Melting / Refining">Melting / Refining</option>
+                  <option value="Physical Count Shortage">Physical Count Shortage</option>
+                  <option value="Sample / Display">Sample / Display</option>
+                  <option value="Other">Other</option>
+                </>
+              )}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-500 mb-1">Remarks (Optional)</label>
+            <input
+              type="text"
+              placeholder="Optional notes..."
+              value={adjustRemarks}
+              onChange={(e) => setAdjustRemarks(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+            />
+          </div>
+        </div>
+      </MobileBottomSheet>
     </div>
   );
 }

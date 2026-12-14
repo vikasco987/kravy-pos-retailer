@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { AddCustomerModal } from "@/components/jewellery/AddCustomerModal";
 import JewelleryBill360Modal from "@/components/jewellery/JewelleryBill360Modal";
 import {
   Users,
@@ -300,56 +301,11 @@ export default function JewelleryPartiesPage() {
       </div>
 
       {/* Add Customer Modal */}
-      {showAdd && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-black text-slate-900">Add Jewellery Customer</h3>
-              <button onClick={() => setShowAdd(false)} className="p-1 rounded-lg hover:bg-slate-100">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleCreateCustomer} className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Customer Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Mobile Number</label>
-                <input
-                  type="text"
-                  value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Address</label>
-                <input
-                  type="text"
-                  value={newAddress}
-                  onChange={(e) => setNewAddress(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold">
-                  Cancel
-                </button>
-                <button type="submit" disabled={creating} className="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">
-                  {creating ? "Saving..." : "Save Customer"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <AddCustomerModal
+        open={showAdd}
+        onClose={() => setShowAdd(false)}
+        onSaved={loadParties}
+      />
 
       {/* Customer 360° Drawer */}
       {selected && (

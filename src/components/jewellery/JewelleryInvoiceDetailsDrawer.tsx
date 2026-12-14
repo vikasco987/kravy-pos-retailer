@@ -42,7 +42,7 @@ export default function JewelleryInvoiceDetailsDrawer({
   const [showPreview, setShowPreview] = useState(false);
   const [previewPaper, setPreviewPaper] = useState<"A4" | "80mm">("A4");
   const [isEditing, setIsEditing] = useState(false);
-  const [editNotes, setEditNotes] = useState(estimate.notes || "");
+  const [editNotes, setEditNotes] = useState(estimate?.notes || "");
   const [editPaid, setEditPaid] = useState(String(estimate.paidAmount || 0));
   const [billPayments, setBillPayments] = useState<any[]>([]);
   const [loadingPayments, setLoadingPayments] = useState(false);

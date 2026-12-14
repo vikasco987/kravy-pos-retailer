@@ -177,12 +177,33 @@ export default function JewelleryPaymentsPage() {
           <div className="text-center py-6 text-xs text-slate-400">No pending customer dues found.</div>
         ) : (
           <div className="space-y-2">
-            {dueBills.map((b: any) => (
+            {dueBills.map((b: any) => {
+              const gRate =
+                b.goldRateUnit === "PER_10G"
+                  ? Number(b.goldRate || 0) / 10
+                  : b.goldRateUnit === "PER_KG"
+                  ? Number(b.goldRate || 0) / 1000
+                  : Number(b.goldRate || 0);
+              const sRate =
+                b.silverRateUnit === "PER_10G"
+                  ? Number(b.silverRate || 0) / 10
+                  : b.silverRateUnit === "PER_KG"
+                  ? Number(b.silverRate || 0) / 1000
+                  : Number(b.silverRate || 0);
+              const goldWt = Number(b.bakiGold ?? b.totalGoldFine ?? 0);
+              const silverWt = Number(b.bakiSilver ?? b.totalSilverFine ?? 0);
+              const goldVal = goldWt * gRate;
+              const silverVal = silverWt * sRate;
+              const labourDue = Number(b.remainingDue || 0);
+              const totalDueDisp = goldVal + silverVal + labourDue;
+              const cleanPhone =
+                b.customerPhone && !String(b.customerPhone).startsWith("NO-MOBILE-") ? b.customerPhone : "";
+              return (
               <div
                 key={b.id}
                 className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl border border-slate-100 bg-slate-50/60"
               >
-                <div>
+                <div className="space-y-1">
                   <div className="font-black text-sm text-slate-900">
                     {b.customerName || "Walk-in Customer"}
                     <span className="ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
@@ -190,13 +211,28 @@ export default function JewelleryPaymentsPage() {
                     </span>
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    Bill: {b.billNumber} {b.customerPhone ? `• ${b.customerPhone}` : ""} • Total: ₹{Number(b.netPayableAmount || b.finalAmount || 0).toFixed(2)} • Paid: ₹{Number(b.paidAmount || 0).toFixed(2)}
+                    Bill: {b.billNumber} {cleanPhone ? `• ${cleanPhone}` : ""} • Paid: ₹{Number(b.paidAmount || 0).toFixed(2)}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                    {goldWt > 0 && (
+                      <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                        Gold: {goldWt.toFixed(3)} g (₹{goldVal.toFixed(2)})
+                      </span>
+                    )}
+                    {silverWt > 0 && (
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                        Silver: {silverWt.toFixed(3)} g (₹{silverVal.toFixed(2)})
+                      </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200">
+                      Labour/Cash: ₹{labourDue.toFixed(2)}
+                    </span>
                   </div>
                 </div>
                 <div className="flex items-center justify-between sm:justify-end gap-3">
                   <div className="text-right">
-                    <div className="text-[10px] font-bold uppercase text-rose-600">Remaining Due</div>
-                    <div className="text-base font-black text-rose-700 tabular-nums">₹{Number(b.remainingDue || 0).toFixed(2)}</div>
+                    <div className="text-[10px] font-bold uppercase text-rose-600">Total Outstanding</div>
+                    <div className="text-base font-black text-rose-700 tabular-nums">₹{totalDueDisp.toFixed(2)}</div>
                   </div>
                   <button
                     type="button"
@@ -207,7 +243,8 @@ export default function JewelleryPaymentsPage() {
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

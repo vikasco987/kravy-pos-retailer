@@ -37,14 +37,37 @@ export async function POST(req: NextRequest) {
     const {
       itemName,
       sku,
+      hsnCode,
+      unit = "PIECES (Pcs)",
+      secondaryUnit = null,
+      conversionFactor = null,
       barcode,
       imageUrl,
+      images,
       description,
       category = "Other Items",
       metalType = "GOLD",
       defaultTunch = 91.6,
       defaultLabourType = "PER_GRAM",
       defaultLabourRate = 0,
+      taxType = "EXCLUSIVE",
+      gstPercent = 3,
+      salePrice = 0,
+      saleTaxType = "WITHOUT_TAX",
+      saleDiscount = 0,
+      saleDiscountType = "PERCENT",
+      wholesalePrice = null,
+      wholesaleTaxType = "WITHOUT_TAX",
+      minWholesaleQty = null,
+      purchasePrice = 0,
+      purchaseTaxType = "WITHOUT_TAX",
+      taxRateLabel = "None",
+      stockQty = 0,
+      openingQty = 0,
+      openingPrice = 0,
+      openingDate = null,
+      location = null,
+      lowStockThreshold = 5,
     } = body;
 
     if (!itemName || !String(itemName).trim()) {
@@ -72,21 +95,75 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `"${cleanName}" (${cleanMetal}) already exists` }, { status: 409 });
     }
 
+    const cleanImages: string[] = Array.isArray(images)
+      ? images.map((img: unknown) => String(img || "").trim()).filter(Boolean)
+      : imageUrl
+        ? [String(imageUrl).trim()]
+        : [];
+    const primaryImageUrl = cleanImages[0] || (imageUrl ? String(imageUrl).trim() : null);
+
+    const cleanOpeningQty = Math.max(0, Number(openingQty) || 0);
+    const cleanOpeningPrice = Math.max(0, Number(openingPrice) || 0);
+    const initialStockQty = cleanOpeningQty > 0 ? Math.floor(cleanOpeningQty) : Math.max(0, Math.floor(Number(stockQty) || 0));
+    const parsedOpeningDate = openingDate ? new Date(openingDate) : null;
+
     const created = await prisma.jewelleryItemMaster.create({
       data: {
         clerkUserId: auth.clerkUserId,
         itemName: cleanName,
         sku: sku ? String(sku).trim() : null,
+        hsnCode: hsnCode ? String(hsnCode).trim() : null,
+        unit: String(unit || "PIECES (Pcs)").trim() || "PIECES (Pcs)",
+        secondaryUnit: secondaryUnit ? String(secondaryUnit).trim() : null,
+        conversionFactor:
+          secondaryUnit && conversionFactor !== null && conversionFactor !== undefined
+            ? Math.max(0.0001, Number(conversionFactor) || 0)
+            : null,
         barcode: barcode ? String(barcode).trim() : null,
-        imageUrl: imageUrl || null,
+        imageUrl: primaryImageUrl,
+        images: cleanImages,
         description: description ? String(description).trim() : null,
         category: String(category || "Other Items").trim(),
         metalType: cleanMetal,
         defaultTunch: tunchNum,
         defaultLabourType: defaultLabourType || "PER_GRAM",
         defaultLabourRate: labourNum,
+        taxType: taxType === "INCLUSIVE" ? "INCLUSIVE" : "EXCLUSIVE",
+        gstPercent: Math.max(0, Number(gstPercent) || 0),
+        salePrice: Math.max(0, Number(salePrice) || 0),
+        saleTaxType: saleTaxType === "WITH_TAX" ? "WITH_TAX" : "WITHOUT_TAX",
+        saleDiscount: Math.max(0, Number(saleDiscount) || 0),
+        saleDiscountType: saleDiscountType === "FIXED" ? "FIXED" : "PERCENT",
+        wholesalePrice: wholesalePrice !== null && wholesalePrice !== undefined && wholesalePrice !== "" ? Math.max(0, Number(wholesalePrice) || 0) : null,
+        wholesaleTaxType: wholesaleTaxType === "WITH_TAX" ? "WITH_TAX" : "WITHOUT_TAX",
+        minWholesaleQty: minWholesaleQty !== null && minWholesaleQty !== undefined && minWholesaleQty !== "" ? Math.max(0, Number(minWholesaleQty) || 0) : null,
+        purchasePrice: Math.max(0, Number(purchasePrice) || 0),
+        purchaseTaxType: purchaseTaxType === "WITH_TAX" ? "WITH_TAX" : "WITHOUT_TAX",
+        taxRateLabel: String(taxRateLabel || "None"),
+        stockQty: initialStockQty,
+        openingQty: cleanOpeningQty,
+        openingPrice: cleanOpeningPrice,
+        openingDate: parsedOpeningDate && !isNaN(parsedOpeningDate.getTime()) ? parsedOpeningDate : null,
+        location: location ? String(location).trim() : null,
+        lowStockThreshold: Math.max(0, Math.floor(Number(lowStockThreshold) || 0)),
       },
     });
+
+    if (cleanOpeningQty > 0 && (prisma as any).jewelleryStockMovement) {
+      await (prisma as any).jewelleryStockMovement.create({
+        data: {
+          clerkUserId: auth.clerkUserId,
+          itemId: created.id,
+          itemName: created.itemName,
+          movementType: "OPENING_STOCK",
+          quantityChanged: Math.floor(cleanOpeningQty),
+          stockBefore: 0,
+          stockAfter: initialStockQty,
+          reason: `Opening stock @ ₹${cleanOpeningPrice}${location ? ` (${location})` : ""}`,
+          createdBy: "Item Master",
+        },
+      });
+    }
 
     return NextResponse.json(created, { status: 201 });
   } catch (error) {

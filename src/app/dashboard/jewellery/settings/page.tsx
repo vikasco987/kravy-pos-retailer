@@ -1,88 +1,98 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Settings, Save, RotateCcw } from "lucide-react";
-import { toast } from "sonner";
-import {
-  JewelleryFieldSettings,
-  DEFAULT_JEWELLERY_FIELD_SETTINGS,
-  loadJewelleryFieldSettings,
-  saveJewelleryFieldSettings,
-} from "@/lib/jewellery/field-settings";
+import React, { useState } from "react";
+import Link from "next/link";
+import { Settings, MessageSquare, Package, Percent, Printer, ExternalLink } from "lucide-react";
 
-const FIELDS: { key: keyof JewelleryFieldSettings; label: string }[] = [
-  { key: "showLessWeight", label: "Less Wt. (g)" },
-  { key: "showNetWeight", label: "Net Wt. (g)" },
-  { key: "showTunch", label: "Tunch (%)" },
-  { key: "showFineWeight", label: "Fine Wt. (g)" },
-  { key: "showLabour", label: "Labour Input" },
-  { key: "showLabourAmt", label: "Labour Amt." },
-  { key: "showLabourRate", label: "Labour Rate" },
-  { key: "showAmount", label: "Amount" },
-];
+type SettingsTab = "WHATSAPP" | "INVENTORY" | "TAX" | "PRINTING";
 
-export default function JewelleryFieldSettingsPage() {
-  const [settings, setSettings] = useState<JewelleryFieldSettings>(DEFAULT_JEWELLERY_FIELD_SETTINGS);
+export default function JewellerySettingsHubPage() {
+  const [activeTab, setActiveTab] = useState<SettingsTab>("WHATSAPP");
 
-  useEffect(() => {
-    setSettings(loadJewelleryFieldSettings());
-  }, []);
+  const tabs = [
+    {
+      id: "WHATSAPP" as const,
+      label: "WhatsApp Connect",
+      icon: MessageSquare,
+      href: "/dashboard/settings/whatsapp",
+      description: "Scan QR code to link your WhatsApp & enable automatic invoice sharing.",
+    },
+    {
+      id: "INVENTORY" as const,
+      label: "Inventory Settings",
+      icon: Package,
+      href: "/dashboard/jewellery/inventory",
+      description: "Configure low stock warnings, zero-stock billing, and stock adjustments.",
+    },
+    {
+      id: "TAX" as const,
+      label: "Tax Management",
+      icon: Percent,
+      href: "/dashboard/jewellery/tax-management",
+      description: "Enable or disable GST, CGST/SGST, and IGST rates for Jewellery.",
+    },
+    {
+      id: "PRINTING" as const,
+      label: "Printing Settings",
+      icon: Printer,
+      href: "/dashboard/jewellery/print-settings",
+      description: "Configure A4, A5, and 3-inch / 2-inch Bluetooth thermal printing.",
+    },
+  ];
 
-  const toggle = (k: keyof JewelleryFieldSettings) =>
-    setSettings((prev) => ({ ...prev, [k]: !prev[k] }));
+  const current = tabs.find((t) => t.id === activeTab) || tabs[0];
 
   return (
-    <div data-jewellery-page="true" className="w-full min-w-0 p-0 md:p-6 pb-24 md:pb-8 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="pl-12 md:pl-0">
-          <h1 className="text-xl md:text-2xl font-black text-slate-900 flex items-center gap-2">
-            <Settings size={20} className="text-amber-600" />
-            Jewellery Field Settings
-          </h1>
-          <p className="text-xs text-slate-500">
-            Select which columns &amp; fields appear in your Jewellery Estimate &amp; Billing table
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setSettings(DEFAULT_JEWELLERY_FIELD_SETTINGS);
-              saveJewelleryFieldSettings(DEFAULT_JEWELLERY_FIELD_SETTINGS);
-              toast.success("Reset to default");
-            }}
-            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold flex items-center gap-1.5"
-          >
-            <RotateCcw size={13} /> Reset
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              saveJewelleryFieldSettings(settings);
-              toast.success("Field settings saved");
-            }}
-            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1.5"
-          >
-            <Save size={14} /> Save Settings
-          </button>
-        </div>
+    <div className="w-full max-w-5xl mx-auto p-4 md:p-6 space-y-6 pb-24">
+      <div>
+        <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center">
+            <Settings size={18} />
+          </div>
+          Jewellery Settings
+        </h1>
+        <p className="text-xs text-slate-500 mt-1">
+          Manage WhatsApp Connect, Inventory, Tax Management, and Printing settings in one place.
+        </p>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {FIELDS.map((f) => (
-          <label
-            key={f.key}
-            className="flex items-center justify-between p-3 rounded-xl border border-slate-100 bg-slate-50/70 cursor-pointer hover:bg-slate-100/70"
+      {/* Horizontal Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-slate-200">
+        {tabs.map((t) => {
+          const Icon = t.icon;
+          const active = activeTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`px-4 py-2.5 rounded-t-xl text-xs font-bold whitespace-nowrap flex items-center gap-2 border-b-2 transition-colors ${
+                active
+                  ? "border-slate-900 text-slate-900 bg-slate-50"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <Icon size={15} />
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Active Tab Card */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-lg font-black text-slate-900">{current.label}</h2>
+            <p className="text-xs text-slate-500">{current.description}</p>
+          </div>
+          <Link
+            href={current.href}
+            className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5"
           >
-            <span className="text-xs font-bold text-slate-800">{f.label}</span>
-            <input
-              type="checkbox"
-              checked={settings[f.key]}
-              onChange={() => toggle(f.key)}
-              className="w-4 h-4 accent-amber-600"
-            />
-          </label>
-        ))}
+            Open {current.label} <ExternalLink size={13} />
+          </Link>
+        </div>
       </div>
     </div>
   );

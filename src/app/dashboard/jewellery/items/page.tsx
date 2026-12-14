@@ -17,10 +17,71 @@ import {
   ChevronLeft,
   ChevronRight,
   RotateCcw,
+  Star,
+  GripVertical,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
+import { loadJewelleryTaxSettings } from "@/lib/jewellery/tax-settings";
+import { MobileBottomSheet } from "@/components/ui/MobileBottomSheet";
 
 const ITEMS_PER_PAGE = 10;
+const PREDEFINED_UNITS = [
+  "BAGS (Bag)",
+  "BOTTLES (Btl)",
+  "BOX (Box)",
+  "BUNDLES (Bdl)",
+  "CANS (Can)",
+  "CARTONS (Ctn)",
+  "CUBIC METER (Mtq)",
+  "DAY (Day)",
+  "DOZENS (Dzn)",
+  "GRAMMES (Gm)",
+  "HOUR (Hur)",
+  "KILOGRAMS (Kg)",
+  "KILOMETER (Kmt)",
+  "LITRE (Ltr)",
+  "METERS (Mtr)",
+  "MILLILITRE (Ml)",
+  "NUMBERS (Nos)",
+  "PACKS (Pac)",
+  "PAIRS (Prs)",
+  "PIECES (Pcs)",
+  "QUINTAL (Qtl)",
+  "ROLLS (Rol)",
+  "SERVICE (Ser)",
+  "SET (Set)",
+  "SQUARE FEET (Sqf)",
+  "SQUARE METERS (Sqm)",
+  "TABLETS (Tbs)",
+  "TON / METRIC TON (Ton)",
+  "UNIT (Unit)",
+  "CARAT (Ct)",
+  "RATTI (Ratti)",
+  "TOLA (Tola)",
+  "MILLIGRAM (Mg)",
+];
+
+const TAX_RATE_OPTIONS = [
+  "None",
+  "IGST@0%",
+  "GST@0%",
+  "IGST@0.25%",
+  "GST@0.25%",
+  "IGST@3%",
+  "GST@3%",
+  "IGST@5%",
+  "GST@5%",
+  "IGST@12%",
+  "GST@12%",
+  "IGST@18%",
+  "GST@18%",
+  "IGST@28%",
+  "GST@28%",
+  "IGST@40%",
+  "GST@40%",
+  "Exempt",
+];
 
 export default function JewelleryItemsPage() {
   const [items, setItems] = useState<any[]>([]);
@@ -37,14 +98,62 @@ export default function JewelleryItemsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [itemName, setItemName] = useState("");
   const [sku, setSku] = useState("");
+  const [hsnCode, setHsnCode] = useState("");
+  const [unit, setUnit] = useState("PIECES (Pcs)");
+  const [secondaryUnit, setSecondaryUnit] = useState<string>("");
+  const [conversionFactor, setConversionFactor] = useState<string>("");
+  const [customUnits, setCustomUnits] = useState<string[]>([]);
+  const [unitModalOpen, setUnitModalOpen] = useState(false);
+  const [draftBaseUnit, setDraftBaseUnit] = useState("PIECES (Pcs)");
+  const [draftSecondaryUnit, setDraftSecondaryUnit] = useState("");
+  const [draftConversionFactor, setDraftConversionFactor] = useState("1");
+  const [baseUnitSearch, setBaseUnitSearch] = useState("");
+  const [secondaryUnitSearch, setSecondaryUnitSearch] = useState("");
+  const [newUnitName, setNewUnitName] = useState("");
+  const [newUnitAbbr, setNewUnitAbbr] = useState("");
   const [barcode, setBarcode] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
+  const [images, setImages] = useState<string[]>([]);
+  const [draggedImageIndex, setDraggedImageIndex] = useState<number | null>(null);
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("Other Items");
+  const [catDropdownOpen, setCatDropdownOpen] = useState(false);
+  const [catSheetOpen, setCatSheetOpen] = useState(false);
+  const [draftCategory, setDraftCategory] = useState("Other Items");
+  const [catSearch, setCatSearch] = useState("");
+  const [addingInlineCat, setAddingInlineCat] = useState(false);
+  const [inlineCatName, setInlineCatName] = useState("");
+  const [savingInlineCat, setSavingInlineCat] = useState(false);
   const [metalType, setMetalType] = useState<"GOLD" | "SILVER">("GOLD");
   const [defaultTunch, setDefaultTunch] = useState("91.6");
   const [defaultLabourType, setDefaultLabourType] = useState<"PER_GRAM" | "FIXED" | "PERCENT">("PER_GRAM");
   const [defaultLabourRate, setDefaultLabourRate] = useState("500");
+  const [gstEnabled, setGstEnabled] = useState(false);
+  const [inventoryEnabled, setInventoryEnabled] = useState(false);
+  const [taxType, setTaxType] = useState<"INCLUSIVE" | "EXCLUSIVE">("EXCLUSIVE");
+  const [gstPercent, setGstPercent] = useState("3");
+  const [stockQty, setStockQty] = useState("0");
+  const [openingQty, setOpeningQty] = useState("");
+  const [openingPrice, setOpeningPrice] = useState("");
+  const [openingDate, setOpeningDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [location, setLocation] = useState("");
+  const [lowStockThreshold, setLowStockThreshold] = useState("5");
+  const [activeFormTab, setActiveFormTab] = useState<"PRICING" | "STOCK">("PRICING");
+  const [salePrice, setSalePrice] = useState("");
+  const [saleTaxType, setSaleTaxType] = useState<"WITHOUT_TAX" | "WITH_TAX">("WITHOUT_TAX");
+  const [saleDiscount, setSaleDiscount] = useState("");
+  const [saleDiscountType, setSaleDiscountType] = useState<"PERCENT" | "FIXED">("PERCENT");
+  const [showWholesale, setShowWholesale] = useState(false);
+  const [wholesalePrice, setWholesalePrice] = useState("");
+  const [wholesaleTaxType, setWholesaleTaxType] = useState<"WITHOUT_TAX" | "WITH_TAX">("WITHOUT_TAX");
+  const [minWholesaleQty, setMinWholesaleQty] = useState("");
+  const [purchasePrice, setPurchasePrice] = useState("");
+  const [purchaseTaxType, setPurchaseTaxType] = useState<"WITHOUT_TAX" | "WITH_TAX">("WITHOUT_TAX");
+  const [taxRateLabel, setTaxRateLabel] = useState("None");
+  const [taxSheetOpen, setTaxSheetOpen] = useState(false);
+  const [taxSearch, setTaxSearch] = useState("");
+  const [pricingOptionSheet, setPricingOptionSheet] = useState<
+    "SALE_TAX" | "SALE_DISC" | "WHOLESALE_TAX" | "PURCHASE_TAX" | null
+  >(null);
   const [isActive, setIsActive] = useState(true);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -60,9 +169,14 @@ export default function JewelleryItemsPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [itemsRes, catsRes] = await Promise.all([
+      const taxSettings = loadJewelleryTaxSettings();
+      setGstEnabled(Boolean(taxSettings?.gstEnabled));
+
+      const [itemsRes, catsRes, unitsRes, settingsRes] = await Promise.all([
         fetch("/api/jewellery/items"),
         fetch("/api/jewellery/categories"),
+        fetch("/api/jewellery/units"),
+        fetch("/api/jewellery/settings"),
       ]);
       if (itemsRes.ok) {
         const data = await itemsRes.json();
@@ -71,6 +185,20 @@ export default function JewelleryItemsPage() {
       if (catsRes.ok) {
         const cData = await catsRes.json();
         setCategories(Array.isArray(cData) ? cData : []);
+      }
+      if (unitsRes.ok) {
+        const uData = await unitsRes.json();
+        setCustomUnits(
+          Array.isArray(uData)
+            ? uData.map((u: any) => String(u?.name || "").trim()).filter(Boolean)
+            : []
+        );
+      }
+      if (settingsRes.ok) {
+        const sData = await settingsRes.json();
+        setInventoryEnabled(sData?.inventoryEnabled !== false);
+      } else {
+        setInventoryEnabled(true);
       }
     } catch {
       toast.error("Failed to load jewellery catalog");
@@ -83,16 +211,151 @@ export default function JewelleryItemsPage() {
     loadData();
   }, []);
 
-  const handleImageUpload = async (file: File) => {
+  const allUnits = useMemo(() => {
+    const merged = [...PREDEFINED_UNITS, ...customUnits];
+    const seen = new Set<string>();
+    return merged.filter((u) => {
+      const key = u.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [customUnits]);
+
+  const filteredCategories = useMemo(() => {
+    const q = catSearch.trim().toLowerCase();
+    if (!q) return categories;
+    return categories.filter((c) => String(c.name || "").toLowerCase().includes(q));
+  }, [categories, catSearch]);
+
+  const handleAddInlineCategory = async () => {
+    const clean = inlineCatName.trim();
+    if (!clean) {
+      toast.error("Category name cannot be empty");
+      return;
+    }
+    if (categories.some((c) => String(c.name || "").toLowerCase() === clean.toLowerCase())) {
+      toast.error(`Category "${clean}" already exists`);
+      return;
+    }
+    setSavingInlineCat(true);
+    try {
+      const res = await fetch("/api/jewellery/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: clean }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        const savedName = String(data?.name || clean).trim();
+        setCategories((prev) => [...prev, data]);
+        setCategory(savedName);
+        setInlineCatName("");
+        setAddingInlineCat(false);
+        setCatSearch("");
+        setCatDropdownOpen(false);
+        toast.success(`Category "${savedName}" added`);
+      } else {
+        toast.error(data?.error || "Failed to add category");
+      }
+    } catch {
+      toast.error("Network error adding category");
+    } finally {
+      setSavingInlineCat(false);
+    }
+  };
+
+  const filteredBaseUnits = useMemo(() => {
+    const q = baseUnitSearch.trim().toLowerCase();
+    if (!q) return allUnits;
+    return allUnits.filter((u) => u.toLowerCase().includes(q));
+  }, [allUnits, baseUnitSearch]);
+
+  const filteredSecondaryUnits = useMemo(() => {
+    const q = secondaryUnitSearch.trim().toLowerCase();
+    if (!q) return allUnits;
+    return allUnits.filter((u) => u.toLowerCase().includes(q));
+  }, [allUnits, secondaryUnitSearch]);
+
+  const handleAddCustomUnit = async (name: string, abbreviation?: string) => {
+    const clean = name.trim();
+    const cleanAbbr = (abbreviation || "").trim();
+    if (!clean) return;
+    try {
+      const res = await fetch("/api/jewellery/units", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: clean, abbreviation: cleanAbbr }),
+      });
+      if (res.ok) {
+        const saved = await res.json();
+        const savedName = String(saved?.name || clean).trim();
+        setCustomUnits((prev) =>
+          prev.some((u) => u.toLowerCase() === savedName.toLowerCase()) ? prev : [...prev, savedName]
+        );
+        setDraftBaseUnit(savedName);
+        setNewUnitName("");
+        setNewUnitAbbr("");
+        toast.success(`Unit "${savedName}" added`);
+      } else {
+        toast.error("Failed to save custom unit");
+      }
+    } catch {
+      toast.error("Network error saving unit");
+    }
+  };
+
+  const openUnitModal = () => {
+    setDraftBaseUnit(unit || "PIECES (Pcs)");
+    setDraftSecondaryUnit(secondaryUnit || "");
+    setDraftConversionFactor(conversionFactor || "1");
+    setBaseUnitSearch("");
+    setSecondaryUnitSearch("");
+    setUnitModalOpen(true);
+  };
+
+  const handleSaveUnitModal = () => {
+    if (!draftBaseUnit || draftBaseUnit === "None") {
+      toast.error("Please select a Base Unit");
+      return;
+    }
+    if (draftSecondaryUnit && draftSecondaryUnit !== "None") {
+      const factor = Number(draftConversionFactor);
+      if (isNaN(factor) || factor <= 0) {
+        toast.error("Conversion factor must be greater than 0");
+        return;
+      }
+      setSecondaryUnit(draftSecondaryUnit);
+      setConversionFactor(String(factor));
+    } else {
+      setSecondaryUnit("");
+      setConversionFactor("");
+    }
+    setUnit(draftBaseUnit);
+    setUnitModalOpen(false);
+  };
+
+  const handleImagesUpload = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList || []).filter((f) => f.type.startsWith("image/"));
+    if (files.length === 0) return;
+
     setUploadingImage(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
-      const data = await res.json();
-      if (res.ok && data.secure_url) {
-        setImageUrl(data.secure_url);
-        toast.success("Image uploaded");
+      const uploadedUrls: string[] = [];
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (res.ok && data.secure_url) {
+          uploadedUrls.push(data.secure_url);
+        }
+      }
+      if (uploadedUrls.length > 0) {
+        setImages((prev) => [...prev, ...uploadedUrls]);
+        toast.success(
+          uploadedUrls.length === 1 ? "Image uploaded" : `${uploadedUrls.length} images uploaded`
+        );
       } else {
         toast.error("Image upload failed");
       }
@@ -103,35 +366,115 @@ export default function JewelleryItemsPage() {
     }
   };
 
+  const setPrimaryImage = (idx: number) => {
+    setImages((prev) => {
+      if (idx <= 0 || idx >= prev.length) return prev;
+      const next = [...prev];
+      const [picked] = next.splice(idx, 1);
+      return [picked, ...next];
+    });
+  };
+
+  const removeImageAt = (idx: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const reorderImages = (fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
+    setImages((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  };
+
   const openAddModal = () => {
+    setGstEnabled(Boolean(loadJewelleryTaxSettings()?.gstEnabled));
     setEditingId(null);
     setFormError("");
     setItemName("");
     setSku("");
-    setImageUrl("");
+    setHsnCode("");
+    setUnit("PIECES (Pcs)");
+    setSecondaryUnit("");
+    setConversionFactor("");
+    setBarcode("");
+    setImages([]);
     setDescription("");
     setCategory(categories[0]?.name || "Other Items");
     setMetalType("GOLD");
     setDefaultTunch("91.6");
     setDefaultLabourType("PER_GRAM");
     setDefaultLabourRate("500");
+    setTaxType("EXCLUSIVE");
+    setGstPercent("3");
+    setStockQty("0");
+    setOpeningQty("");
+    setOpeningPrice("");
+    setOpeningDate(new Date().toISOString().slice(0, 10));
+    setLocation("");
+    setLowStockThreshold("5");
+    setActiveFormTab("PRICING");
+    setSalePrice("");
+    setSaleTaxType("WITHOUT_TAX");
+    setSaleDiscount("");
+    setSaleDiscountType("PERCENT");
+    setShowWholesale(false);
+    setWholesalePrice("");
+    setWholesaleTaxType("WITHOUT_TAX");
+    setMinWholesaleQty("");
+    setPurchasePrice("");
+    setPurchaseTaxType("WITHOUT_TAX");
+    setTaxRateLabel("None");
     setIsActive(true);
     setModalOpen(true);
   };
 
   const openEditModal = (it: any) => {
+    setGstEnabled(Boolean(loadJewelleryTaxSettings()?.gstEnabled));
     setEditingId(it.id);
     setFormError("");
     setItemName(it.itemName || "");
     setSku(it.sku || "");
+    setHsnCode(it.hsnCode || "");
+    setUnit(it.unit || "PIECES (Pcs)");
+    setSecondaryUnit(it.secondaryUnit || "");
+    setConversionFactor(it.conversionFactor ? String(it.conversionFactor) : "");
     setBarcode(it.barcode || "");
-    setImageUrl(it.imageUrl || "");
+    const existingImages: string[] = Array.isArray(it.images) && it.images.length > 0
+      ? it.images.filter(Boolean)
+      : it.imageUrl
+        ? [it.imageUrl]
+        : [];
+    setImages(existingImages);
     setDescription(it.description || "");
     setCategory(it.category || "Other Items");
     setMetalType(it.metalType === "SILVER" ? "SILVER" : "GOLD");
     setDefaultTunch(String(it.defaultTunch ?? 91.6));
     setDefaultLabourType(it.defaultLabourType || "PER_GRAM");
     setDefaultLabourRate(String(it.defaultLabourRate ?? 0));
+    setTaxType(it.taxType === "INCLUSIVE" ? "INCLUSIVE" : "EXCLUSIVE");
+    setGstPercent(String(it.gstPercent ?? 3));
+    setStockQty(String(it.stockQty ?? 0));
+    setOpeningQty(String(it.openingQty ?? 0));
+    setOpeningPrice(String(it.openingPrice ?? 0));
+    setOpeningDate(it.openingDate ? new Date(it.openingDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
+    setLocation(it.location || "");
+    setLowStockThreshold(String(it.lowStockThreshold ?? 5));
+    setActiveFormTab("PRICING");
+    setSalePrice(it.salePrice ? String(it.salePrice) : "");
+    setSaleTaxType(it.saleTaxType === "WITH_TAX" ? "WITH_TAX" : "WITHOUT_TAX");
+    setSaleDiscount(it.saleDiscount ? String(it.saleDiscount) : "");
+    setSaleDiscountType(it.saleDiscountType === "FIXED" ? "FIXED" : "PERCENT");
+    const hasWs = it.wholesalePrice !== null && it.wholesalePrice !== undefined;
+    setShowWholesale(hasWs);
+    setWholesalePrice(hasWs ? String(it.wholesalePrice) : "");
+    setWholesaleTaxType(it.wholesaleTaxType === "WITH_TAX" ? "WITH_TAX" : "WITHOUT_TAX");
+    setMinWholesaleQty(it.minWholesaleQty ? String(it.minWholesaleQty) : "");
+    setPurchasePrice(it.purchasePrice ? String(it.purchasePrice) : "");
+    setPurchaseTaxType(it.purchaseTaxType === "WITH_TAX" ? "WITH_TAX" : "WITHOUT_TAX");
+    setTaxRateLabel(it.taxRateLabel || "None");
     setIsActive(it.isActive !== false);
     setModalOpen(true);
   };
@@ -211,14 +554,44 @@ export default function JewelleryItemsPage() {
         body: JSON.stringify({
           itemName: itemName.trim(),
           sku: sku.trim() || null,
+          hsnCode: hsnCode.trim() || null,
+          unit: unit.trim() || "PIECES (Pcs)",
+          secondaryUnit: secondaryUnit.trim() || null,
+          conversionFactor:
+            secondaryUnit.trim() && conversionFactor
+              ? Math.max(0.0001, Number(conversionFactor) || 0)
+              : null,
           barcode: barcode.trim() || null,
-          imageUrl: imageUrl || null,
+          imageUrl: images[0] || null,
+          images,
           description: description.trim() || null,
           category,
           metalType,
           defaultTunch: tunchNum,
           defaultLabourType,
           defaultLabourRate: labourNum,
+          taxType,
+          gstPercent: Math.max(0, Number(gstPercent) || 0),
+          salePrice: Math.max(0, Number(salePrice) || 0),
+          saleTaxType,
+          saleDiscount: Math.max(0, Number(saleDiscount) || 0),
+          saleDiscountType,
+          wholesalePrice: showWholesale && wholesalePrice !== "" ? Math.max(0, Number(wholesalePrice) || 0) : null,
+          wholesaleTaxType,
+          minWholesaleQty: showWholesale && minWholesaleQty !== "" ? Math.max(0, Number(minWholesaleQty) || 0) : null,
+          purchasePrice: Math.max(0, Number(purchasePrice) || 0),
+          purchaseTaxType,
+          taxRateLabel,
+          stockQty: editingId
+            ? Math.max(0, Math.floor(Number(stockQty) || 0))
+            : Math.max(0, Math.floor(Number(openingQty) || 0)),
+          ...(!editingId && {
+            openingQty: Math.max(0, Number(openingQty) || 0),
+            openingPrice: Math.max(0, Number(openingPrice) || 0),
+            openingDate: openingDate || null,
+          }),
+          location: location.trim() || null,
+          lowStockThreshold: Math.max(0, Math.floor(Number(lowStockThreshold) || 0)),
           isActive,
         }),
       });
@@ -750,31 +1123,31 @@ export default function JewelleryItemsPage() {
         document.body
       )}
 
-      {modalOpen && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4" onClick={() => setModalOpen(false)}>
-          <form
-            onSubmit={handleSave}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-none md:rounded-2xl w-full md:max-w-[680px] h-[100dvh] md:h-auto md:max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden"
-          >
-            {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center">
-                  <Gem size={20} />
-                </div>
-                <div>
-                  <h2 className="text-base font-black text-slate-900">{editingId ? "Edit Jewellery Item" : "Add Jewellery Item"}</h2>
-                  <p className="text-xs text-slate-500">Configure reusable Gold/Silver item defaults for Quick POS &amp; Estimates</p>
-                </div>
-              </div>
-              <button type="button" onClick={() => setModalOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Scrollable Body */}
-            <div className="p-6 space-y-5 overflow-y-auto">
+      <MobileBottomSheet
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        mobileFullScreen
+        asForm
+        onSubmit={handleSave}
+        maxWidthClass="md:max-w-[900px]"
+        title={editingId ? "Edit Jewellery Item" : "Add Jewellery Item"}
+        subtitle="Configure reusable Gold/Silver item defaults for Quick POS & Estimates"
+        icon={
+          <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center">
+            <Gem size={20} />
+          </div>
+        }
+        footer={
+          <>
+            <button type="button" onClick={() => setModalOpen(false)} className="px-5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50">
+              Cancel
+            </button>
+            <button type="submit" disabled={saving || uploadingImage} className="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+              <Check size={14} /> {saving ? "Saving..." : "Save Item"}
+            </button>
+          </>
+        }
+      >
               {formError && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
                   {formError}
@@ -783,40 +1156,89 @@ export default function JewelleryItemsPage() {
 
               {/* Section A: Item Information */}
               <div className="space-y-3">
-                <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-400">A. Item Information</h3>
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                  {imageUrl ? (
-                    <img src={imageUrl} alt="Preview" className="w-20 h-20 rounded-xl object-contain bg-white border border-slate-200 shrink-0" />
-                  ) : (
-                    <div className="w-20 h-20 rounded-xl bg-white flex items-center justify-center text-slate-300 border border-dashed border-slate-300 shrink-0">
-                      <ImageIcon size={24} />
-                    </div>
-                  )}
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap gap-2">
-                      <label className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer flex items-center gap-1.5 shadow-2xs">
-                        <Upload size={14} /> {uploadingImage ? "Uploading..." : imageUrl ? "Change Image" : "Upload Item Image"}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) handleImageUpload(f);
-                          }}
-                        />
-                      </label>
-                      {imageUrl && (
-                        <button type="button" onClick={() => setImageUrl("")} className="px-3 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">
-                          Remove
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-400">A. Item Information</h3>
+                  <span className="text-[11px] font-semibold text-slate-400">{images.length} image{images.length === 1 ? "" : "s"} (drag to reorder)</span>
+                </div>
+                <div
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (e.dataTransfer.files?.length) {
+                      handleImagesUpload(e.dataTransfer.files);
+                    }
+                  }}
+                  className="p-3.5 rounded-xl bg-slate-50 border border-dashed border-slate-300 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center gap-3">
+                    {images.map((img, idx) => (
+                      <div
+                        key={`${img}-${idx}`}
+                        draggable
+                        onDragStart={() => setDraggedImageIndex(idx)}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (draggedImageIndex !== null) {
+                            reorderImages(draggedImageIndex, idx);
+                            setDraggedImageIndex(null);
+                          }
+                        }}
+                        className={`relative group w-20 h-20 rounded-xl bg-white border overflow-hidden shrink-0 cursor-move ${
+                          idx === 0 ? "border-amber-400 ring-2 ring-amber-200" : "border-slate-200"
+                        }`}
+                      >
+                        <img src={img} alt={`Item ${idx + 1}`} className="w-full h-full object-contain" />
+                        <div className="absolute top-1 left-1 flex items-center gap-0.5">
+                          {idx === 0 ? (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-black uppercase">
+                              Primary
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              title="Set as Primary"
+                              onClick={() => setPrimaryImage(idx)}
+                              className="p-1 rounded bg-white/90 text-slate-600 hover:text-amber-600 shadow-2xs opacity-0 group-hover:opacity-100 transition-opacity"
+                            >
+                              <Star size={11} />
+                            </button>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          title="Remove image"
+                          onClick={() => removeImageAt(idx)}
+                          className="absolute top-1 right-1 p-1 rounded bg-rose-500 text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <X size={11} />
                         </button>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-slate-400">PNG, JPG or WEBP. Displayed in Quick POS &amp; Item Master.</p>
+                        <div className="absolute bottom-1 right-1 p-0.5 rounded bg-black/40 text-white opacity-0 group-hover:opacity-100 pointer-events-none">
+                          <GripVertical size={10} />
+                        </div>
+                      </div>
+                    ))}
+                    <label className="w-20 h-20 rounded-xl bg-white border border-dashed border-slate-300 hover:border-amber-400 hover:bg-amber-50/40 flex flex-col items-center justify-center gap-1 text-slate-500 cursor-pointer shrink-0">
+                      <Upload size={16} />
+                      <span className="text-[10px] font-bold text-center px-1">
+                        {uploadingImage ? "..." : images.length > 0 ? "+ Add More" : "Upload"}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files?.length) handleImagesUpload(e.target.files);
+                          e.currentTarget.value = "";
+                        }}
+                      />
+                    </label>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="sm:col-span-2">
                     <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">Item Name *</label>
                     <input
@@ -835,6 +1257,16 @@ export default function JewelleryItemsPage() {
                       placeholder="e.g., JWL-001"
                       value={sku}
                       onChange={(e) => setSku(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">HSN Code</label>
+                    <input
+                      type="text"
+                      placeholder="e.g., 7113"
+                      value={hsnCode}
+                      onChange={(e) => setHsnCode(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono"
                     />
                   </div>
@@ -857,20 +1289,154 @@ export default function JewelleryItemsPage() {
                       </button>
                     </div>
                   </div>
-                </div>
+                  <div className="relative">
+                    <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">Category</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingInlineCat(false);
+                        setCatSearch("");
+                        if (typeof window !== "undefined" && window.innerWidth < 768) {
+                          setDraftCategory(category);
+                          setCatSheetOpen(true);
+                        } else {
+                          setCatDropdownOpen((o) => !o);
+                        }
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl border text-sm font-bold bg-white flex items-center justify-between text-left transition-colors ${
+                        catDropdownOpen || catSheetOpen ? "border-blue-500 ring-2 ring-blue-100" : "border-slate-200"
+                      }`}
+                    >
+                      <span className="truncate">{category || "Select Category"}</span>
+                      <ChevronDown size={15} className={`text-slate-400 shrink-0 transition-transform ${catDropdownOpen ? "rotate-180" : ""}`} />
+                    </button>
 
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">Category</label>
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold bg-white"
-                  >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.name}>{c.name}</option>
-                    ))}
-                    {categories.length === 0 && <option value="Other Items">Other Items</option>}
-                  </select>
+                    {catDropdownOpen && (
+                      <div className="hidden md:block absolute z-40 mt-1.5 w-full min-w-[240px] bg-white border border-slate-200 rounded-xl shadow-xl p-2.5 space-y-2">
+                        {/* Search Input */}
+                        <div className="relative flex items-center">
+                          <Search size={14} className="absolute left-2.5 text-slate-400 pointer-events-none" />
+                          <input
+                            type="text"
+                            placeholder="Search Category"
+                            value={catSearch}
+                            onChange={(e) => setCatSearch(e.target.value)}
+                            className="w-full pl-8 pr-7 py-1.5 rounded-full border border-slate-200 text-xs font-semibold focus:outline-none focus:border-blue-400"
+                          />
+                          {catSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setCatSearch("")}
+                              className="absolute right-2 text-slate-400 hover:text-slate-600"
+                            >
+                              <X size={13} />
+                            </button>
+                          )}
+                        </div>
+
+                        {/* + Add New Category */}
+                        {!addingInlineCat ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAddingInlineCat(true);
+                              setInlineCatName(catSearch.trim());
+                            }}
+                            className="w-full px-2 py-1.5 rounded-lg text-left text-xs font-bold text-blue-600 hover:bg-blue-50 flex items-center gap-1.5"
+                          >
+                            <Plus size={14} /> Add New Category
+                          </button>
+                        ) : (
+                          <div className="p-2 rounded-lg bg-blue-50/60 border border-blue-200 space-y-2">
+                            <input
+                              type="text"
+                              placeholder="Enter category name..."
+                              value={inlineCatName}
+                              onChange={(e) => setInlineCatName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleAddInlineCategory();
+                                }
+                              }}
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-blue-300 bg-white text-xs font-semibold focus:outline-none"
+                              autoFocus
+                            />
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAddingInlineCat(false);
+                                  setInlineCatName("");
+                                }}
+                                className="px-2.5 py-1 rounded-md border border-slate-200 bg-white text-[11px] font-bold text-slate-600"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleAddInlineCategory}
+                                disabled={savingInlineCat}
+                                className="px-3 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold disabled:opacity-50"
+                              >
+                                {savingInlineCat ? "Saving..." : "Save"}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Category List */}
+                        <div className="max-h-44 overflow-y-auto divide-y divide-slate-50">
+                          {filteredCategories.map((c) => {
+                            const selected = category === c.name;
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => {
+                                  setCategory(c.name);
+                                  setCatDropdownOpen(false);
+                                  setCatSearch("");
+                                }}
+                                className={`w-full px-2.5 py-2 rounded-lg text-left text-xs font-semibold flex items-center gap-2.5 ${
+                                  selected ? "bg-slate-100 text-slate-900" : "hover:bg-slate-50 text-slate-700"
+                                }`}
+                              >
+                                <span
+                                  className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                                    selected ? "bg-blue-600 border-blue-600 text-white" : "border-slate-400 bg-white"
+                                  }`}
+                                >
+                                  {selected && <Check size={11} />}
+                                </span>
+                                <span className="truncate">{c.name}</span>
+                              </button>
+                            );
+                          })}
+                          {filteredCategories.length === 0 && (
+                            <div className="py-3 text-center text-[11px] text-slate-400 font-medium">
+                              No matching category found.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">Unit</label>
+                    <button
+                      type="button"
+                      onClick={openUnitModal}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 hover:bg-blue-50 hover:border-blue-300 text-xs font-black text-blue-600 flex items-center justify-between text-left transition-colors"
+                    >
+                      <span className="truncate">
+                        {secondaryUnit && conversionFactor
+                          ? `${unit} (1=${conversionFactor} ${secondaryUnit})`
+                          : unit || "Select Unit"}
+                      </span>
+                      <ChevronDown size={14} className="text-blue-500 shrink-0 ml-1" />
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -950,21 +1516,1205 @@ export default function JewelleryItemsPage() {
                   />
                 </div>
               </div>
-            </div>
 
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2.5 shrink-0">
-              <button type="button" onClick={() => setModalOpen(false)} className="px-5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50">
-                Cancel
+              {/* Vyapar-style Pricing & Stock Tabs */}
+              <div className="pt-2 border-t border-slate-100 space-y-3">
+                <div className="flex items-center gap-5 border-b border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setActiveFormTab("PRICING")}
+                    className={`pb-2 text-xs font-bold transition-colors border-b-2 ${
+                      activeFormTab === "PRICING"
+                        ? "border-rose-500 text-rose-600"
+                        : "border-transparent text-slate-400 hover:text-slate-700"
+                    }`}
+                  >
+                    Pricing
+                  </button>
+                  {inventoryEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveFormTab("STOCK")}
+                      className={`pb-2 text-xs font-bold transition-colors border-b-2 ${
+                        activeFormTab === "STOCK"
+                          ? "border-rose-500 text-rose-600"
+                          : "border-transparent text-slate-400 hover:text-slate-700"
+                      }`}
+                    >
+                      Stock
+                    </button>
+                  )}
+                </div>
+
+                {activeFormTab === "PRICING" && (
+                  <div className="space-y-3">
+                    {/* Sale Price & Wholesale Price Card */}
+                    <div className="p-3.5 md:p-4 rounded-2xl bg-white border border-slate-200 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-700">Sale Price</span>
+                            {gstEnabled && (
+                              <>
+                                <select
+                                  value={saleTaxType}
+                                  onChange={(e) => setSaleTaxType(e.target.value as "WITHOUT_TAX" | "WITH_TAX")}
+                                  className="hidden md:block px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700 focus:outline-none"
+                                >
+                                  <option value="WITHOUT_TAX">Without Tax</option>
+                                  <option value="WITH_TAX">With Tax</option>
+                                </select>
+                                <button
+                                  type="button"
+                                  onClick={() => setPricingOptionSheet("SALE_TAX")}
+                                  className="md:hidden px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700 flex items-center gap-1"
+                                >
+                                  <span>{saleTaxType === "WITH_TAX" ? "With Tax" : "Without Tax"}</span>
+                                  <ChevronDown size={12} className="text-slate-400" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            placeholder="Sale Price"
+                            value={salePrice}
+                            onChange={(e) => setSalePrice(e.target.value)}
+                            className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-sm font-mono focus:outline-none"
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-700">Discount on Sale Price</span>
+                            <select
+                              value={saleDiscountType}
+                              onChange={(e) => setSaleDiscountType(e.target.value as "PERCENT" | "FIXED")}
+                              className="hidden md:block px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700 focus:outline-none"
+                            >
+                              <option value="PERCENT">Percentage (%)</option>
+                              <option value="FIXED">Amount (₹)</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => setPricingOptionSheet("SALE_DISC")}
+                              className="md:hidden px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700 flex items-center gap-1"
+                            >
+                              <span>{saleDiscountType === "FIXED" ? "Amount (₹)" : "Percentage (%)"}</span>
+                              <ChevronDown size={12} className="text-slate-400" />
+                            </button>
+                          </div>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            placeholder="Disc. On Sale Price"
+                            value={saleDiscount}
+                            onChange={(e) => setSaleDiscount(e.target.value)}
+                            className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-sm font-mono focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      {!showWholesale ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowWholesale(true)}
+                          className="text-xs font-black text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                        >
+                          <Plus size={14} /> Add Wholesale Price
+                        </button>
+                      ) : (
+                        <div className="pt-3 border-t border-slate-200 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-xs font-black text-slate-800">Wholesale Price</h4>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowWholesale(false);
+                                setWholesalePrice("");
+                                setMinWholesaleQty("");
+                              }}
+                              className="text-xs font-bold text-slate-500 hover:text-rose-600 flex items-center gap-1"
+                            >
+                              <X size={13} /> Remove
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold text-slate-500">
+                                  {gstEnabled ? "Tax Type" : "Wholesale Price"}
+                                </span>
+                                {gstEnabled && (
+                                  <>
+                                    <select
+                                      value={wholesaleTaxType}
+                                      onChange={(e) => setWholesaleTaxType(e.target.value as "WITHOUT_TAX" | "WITH_TAX")}
+                                      className="hidden md:block px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700 focus:outline-none"
+                                    >
+                                      <option value="WITHOUT_TAX">Without Tax</option>
+                                      <option value="WITH_TAX">With Tax</option>
+                                    </select>
+                                    <button
+                                      type="button"
+                                      onClick={() => setPricingOptionSheet("WHOLESALE_TAX")}
+                                      className="md:hidden px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700 flex items-center gap-1"
+                                    >
+                                      <span>{wholesaleTaxType === "WITH_TAX" ? "With Tax" : "Without Tax"}</span>
+                                      <ChevronDown size={12} className="text-slate-400" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                placeholder="Wholesale Price"
+                                value={wholesalePrice}
+                                onChange={(e) => setWholesalePrice(e.target.value)}
+                                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-sm font-mono focus:outline-none"
+                              />
+                            </div>
+                            <div className="space-y-1.5">
+                              <span className="text-[11px] font-semibold text-slate-500 block">Min Wholesale Qty ({unit})</span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                placeholder={`Minimum Wholesale Qty (${unit})`}
+                                value={minWholesaleQty}
+                                onChange={(e) => setMinWholesaleQty(e.target.value)}
+                                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-sm font-mono focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Purchase Price & Taxes Grid */}
+                    <div className={`grid grid-cols-1 ${gstEnabled ? "sm:grid-cols-2" : ""} gap-3`}>
+                      <div className="p-3.5 md:p-4 rounded-2xl bg-white border border-slate-200 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="text-xs font-bold text-slate-700">Purchase Price</h4>
+                          {gstEnabled && (
+                            <>
+                              <select
+                                value={purchaseTaxType}
+                                onChange={(e) => setPurchaseTaxType(e.target.value as "WITHOUT_TAX" | "WITH_TAX")}
+                                className="hidden md:block px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700 focus:outline-none"
+                              >
+                                <option value="WITHOUT_TAX">Without Tax</option>
+                                <option value="WITH_TAX">With Tax</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => setPricingOptionSheet("PURCHASE_TAX")}
+                                className="md:hidden px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700 flex items-center gap-1"
+                              >
+                                <span>{purchaseTaxType === "WITH_TAX" ? "With Tax" : "Without Tax"}</span>
+                                <ChevronDown size={12} className="text-slate-400" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="Purchase Price"
+                          value={purchasePrice}
+                          onChange={(e) => setPurchasePrice(e.target.value)}
+                          className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-sm font-mono focus:outline-none"
+                        />
+                      </div>
+
+                      {gstEnabled && (
+                        <div className="p-3.5 md:p-4 rounded-2xl bg-white border border-slate-200 space-y-2.5">
+                          <h4 className="text-xs font-bold text-slate-700">Taxes</h4>
+                          <div>
+                            <label className="text-[10px] font-bold uppercase text-blue-600 block mb-1">Tax Rate</label>
+                            <select
+                              value={taxRateLabel}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setTaxRateLabel(val);
+                                const match = val.match(/(\d+(?:\.\d+)?)%/);
+                                if (match) {
+                                  setGstPercent(match[1]);
+                                } else if (val === "None" || val === "Exempt") {
+                                  setGstPercent("0");
+                                }
+                              }}
+                              className="hidden md:block w-full px-3 py-2 rounded-xl border border-blue-400 bg-white text-sm font-bold text-slate-800 focus:outline-none"
+                            >
+                              {TAX_RATE_OPTIONS.map((rate) => (
+                                <option key={rate} value={rate}>{rate}</option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTaxSearch("");
+                                setTaxSheetOpen(true);
+                              }}
+                              className="md:hidden w-full px-3 py-2.5 rounded-xl border border-blue-400 bg-white text-sm font-bold text-slate-800 flex items-center justify-between"
+                            >
+                              <span>{taxRateLabel}</span>
+                              <ChevronDown size={15} className="text-slate-400" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {activeFormTab === "STOCK" && inventoryEnabled && (
+                  <div className="space-y-3 p-4 rounded-2xl bg-slate-50/70 border border-slate-200/80">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-400">E. Inventory &amp; Opening Stock</h3>
+                      {!editingId && (Number(openingQty) || 0) > 0 && (Number(openingPrice) || 0) > 0 && (
+                        <span className="text-xs font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-lg">
+                          Opening Stock Value: ₹{((Number(openingQty) || 0) * (Number(openingPrice) || 0)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      )}
+                    </div>
+
+                  {!editingId ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">
+                          Opening Quantity ({unit})
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          placeholder="e.g., 10"
+                          value={openingQty}
+                          onChange={(e) => setOpeningQty(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">
+                          At Price (Cost ₹ / {unit})
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="e.g., 5000"
+                          value={openingPrice}
+                          onChange={(e) => setOpeningPrice(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">As Of Date</label>
+                        <input
+                          type="date"
+                          value={openingDate}
+                          onChange={(e) => setOpeningDate(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">Min Stock To Maintain</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          placeholder="e.g., 2"
+                          value={lowStockThreshold}
+                          onChange={(e) => setLowStockThreshold(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">Location</label>
+                        <input
+                          type="text"
+                          list="jewellery-locations"
+                          placeholder="e.g., Main Counter, Gold Locker, Showroom"
+                          value={location}
+                          onChange={(e) => setLocation(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold"
+                        />
+                        <datalist id="jewellery-locations">
+                          <option value="Main Counter" />
+                          <option value="Gold Locker" />
+                          <option value="Silver Section" />
+                          <option value="Showroom" />
+                          <option value="Warehouse" />
+                        </datalist>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="text-[10px] font-bold uppercase text-slate-400 block">Current Available Stock</span>
+                        <span className="text-sm font-black text-slate-800">{stockQty} {unit}</span>
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">Min Stock To Maintain</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={lowStockThreshold}
+                          onChange={(e) => setLowStockThreshold(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">Location</label>
+                        <input
+                          type="text"
+                          list="jewellery-locations"
+                          placeholder="e.g., Main Counter"
+                          value={location}
+                          onChange={(e) => setLocation(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold"
+                        />
+                        <datalist id="jewellery-locations">
+                          <option value="Main Counter" />
+                          <option value="Gold Locker" />
+                          <option value="Silver Section" />
+                          <option value="Showroom" />
+                          <option value="Warehouse" />
+                        </datalist>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                )}
+              </div>
+      </MobileBottomSheet>
+
+      {/* Mobile Category Selection Bottom Sheet */}
+      <MobileBottomSheet
+        open={catSheetOpen}
+        onClose={() => setCatSheetOpen(false)}
+        zIndexClass="z-[10000]"
+        maxWidthClass="md:max-w-[480px]"
+        title="Select Category"
+        subtitle="Choose a category for this jewellery item."
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setCatSheetOpen(false)}
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCategory(draftCategory);
+                setCatSheetOpen(false);
+                setCatSearch("");
+              }}
+              className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black"
+            >
+              Confirm Category
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          {/* Search Input */}
+          <div className="relative flex items-center">
+            <Search size={15} className="absolute left-3 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search categories..."
+              value={catSearch}
+              onChange={(e) => setCatSearch(e.target.value)}
+              className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:border-blue-500"
+            />
+            {catSearch && (
+              <button
+                type="button"
+                onClick={() => setCatSearch("")}
+                className="absolute right-2.5 text-slate-400 hover:text-slate-600"
+              >
+                <X size={15} />
               </button>
-              <button type="submit" disabled={saving || uploadingImage} className="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
-                <Check size={14} /> {saving ? "Saving..." : "Save Item"}
-              </button>
+            )}
+          </div>
+
+          {/* + Add New Category */}
+          {!addingInlineCat ? (
+            <button
+              type="button"
+              onClick={() => {
+                setAddingInlineCat(true);
+                setInlineCatName(catSearch.trim());
+              }}
+              className="w-full px-3 py-2.5 rounded-xl border border-dashed border-blue-300 bg-blue-50/50 text-left text-xs font-black text-blue-600 hover:bg-blue-50 flex items-center gap-2"
+            >
+              <Plus size={15} /> Add New Category
+            </button>
+          ) : (
+            <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2.5">
+              <input
+                type="text"
+                placeholder="Category Name"
+                value={inlineCatName}
+                onChange={(e) => setInlineCatName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddInlineCategory();
+                  }
+                }}
+                className="w-full px-3 py-2 rounded-xl border border-blue-300 bg-white text-sm font-semibold focus:outline-none"
+                autoFocus
+              />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingInlineCat(false);
+                    setInlineCatName("");
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddInlineCategory}
+                  disabled={savingInlineCat}
+                  className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50"
+                >
+                  {savingInlineCat ? "Saving..." : "Save"}
+                </button>
+              </div>
             </div>
-          </form>
-        </div>,
-        document.body
-      )}
+          )}
+
+          {/* Category List */}
+          <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+            {filteredCategories.map((c) => {
+              const selected = draftCategory === c.name;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setDraftCategory(c.name)}
+                  className={`w-full px-3.5 py-3 text-left text-sm font-semibold flex items-center justify-between transition-colors ${
+                    selected ? "bg-blue-50/80 text-blue-900" : "bg-white hover:bg-slate-50 text-slate-700"
+                  }`}
+                >
+                  <span className="truncate">{c.name}</span>
+                  <span
+                    className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                      selected ? "bg-blue-600 border-blue-600 text-white" : "border-slate-300 bg-white"
+                    }`}
+                  >
+                    {selected && <Check size={12} />}
+                  </span>
+                </button>
+              );
+            })}
+            {filteredCategories.length === 0 && (
+              <div className="py-6 text-center text-xs text-slate-400 font-medium bg-white">
+                No matching category found.
+              </div>
+            )}
+          </div>
+        </div>
+      </MobileBottomSheet>
+
+      {/* Compact Mobile Pricing Option Sheet */}
+      <MobileBottomSheet
+        open={pricingOptionSheet !== null}
+        onClose={() => setPricingOptionSheet(null)}
+        zIndexClass="z-[10000]"
+        maxWidthClass="md:max-w-[400px]"
+        title={
+          pricingOptionSheet === "SALE_DISC"
+            ? "Discount Type"
+            : pricingOptionSheet === "WHOLESALE_TAX"
+              ? "Wholesale Tax Type"
+              : pricingOptionSheet === "PURCHASE_TAX"
+                ? "Purchase Tax Type"
+                : "Sale Tax Type"
+        }
+      >
+        <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+          {pricingOptionSheet === "SALE_DISC"
+            ? [
+                { label: "Percentage (%)", value: "PERCENT" as const },
+                { label: "Amount (₹)", value: "FIXED" as const },
+              ].map((opt) => {
+                const selected = saleDiscountType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      setSaleDiscountType(opt.value);
+                      setPricingOptionSheet(null);
+                    }}
+                    className={`w-full px-4 py-3 text-left text-sm font-semibold flex items-center justify-between ${
+                      selected ? "bg-blue-50/80 text-blue-900" : "bg-white text-slate-700"
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {selected && <Check size={16} className="text-blue-600" />}
+                  </button>
+                );
+              })
+            : [
+                { label: "Without Tax", value: "WITHOUT_TAX" as const },
+                { label: "With Tax", value: "WITH_TAX" as const },
+              ].map((opt) => {
+                const current =
+                  pricingOptionSheet === "WHOLESALE_TAX"
+                    ? wholesaleTaxType
+                    : pricingOptionSheet === "PURCHASE_TAX"
+                      ? purchaseTaxType
+                      : saleTaxType;
+                const selected = current === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      if (pricingOptionSheet === "WHOLESALE_TAX") setWholesaleTaxType(opt.value);
+                      else if (pricingOptionSheet === "PURCHASE_TAX") setPurchaseTaxType(opt.value);
+                      else setSaleTaxType(opt.value);
+                      setPricingOptionSheet(null);
+                    }}
+                    className={`w-full px-4 py-3 text-left text-sm font-semibold flex items-center justify-between ${
+                      selected ? "bg-blue-50/80 text-blue-900" : "bg-white text-slate-700"
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {selected && <Check size={16} className="text-blue-600" />}
+                  </button>
+                );
+              })}
+        </div>
+      </MobileBottomSheet>
+
+      {/* Mobile Tax Rate Selection Bottom Sheet */}
+      <MobileBottomSheet
+        open={taxSheetOpen}
+        onClose={() => setTaxSheetOpen(false)}
+        zIndexClass="z-[10000]"
+        maxWidthClass="md:max-w-[480px]"
+        title="Select Tax Rate"
+        subtitle="Choose GST / IGST rate for this item."
+      >
+        <div className="space-y-3">
+          <div className="relative flex items-center">
+            <Search size={15} className="absolute left-3 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search tax rates..."
+              value={taxSearch}
+              onChange={(e) => setTaxSearch(e.target.value)}
+              className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:border-blue-500"
+            />
+            {taxSearch && (
+              <button
+                type="button"
+                onClick={() => setTaxSearch("")}
+                className="absolute right-2.5 text-slate-400 hover:text-slate-600"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+
+          <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+            {TAX_RATE_OPTIONS.filter((r) => r.toLowerCase().includes(taxSearch.trim().toLowerCase())).map((rate) => {
+              const selected = taxRateLabel === rate;
+              return (
+                <button
+                  key={rate}
+                  type="button"
+                  onClick={() => {
+                    setTaxRateLabel(rate);
+                    const match = rate.match(/(\d+(?:\.\d+)?)%/);
+                    if (match) {
+                      setGstPercent(match[1]);
+                    } else if (rate === "None" || rate === "Exempt") {
+                      setGstPercent("0");
+                    }
+                    setTaxSheetOpen(false);
+                  }}
+                  className={`w-full px-3.5 py-3 text-left text-sm font-semibold flex items-center justify-between transition-colors ${
+                    selected ? "bg-blue-50/80 text-blue-900" : "bg-white hover:bg-slate-50 text-slate-700"
+                  }`}
+                >
+                  <span>{rate}</span>
+                  <span
+                    className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                      selected ? "bg-blue-600 border-blue-600 text-white" : "border-slate-300 bg-white"
+                    }`}
+                  >
+                    {selected && <Check size={12} />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </MobileBottomSheet>
+
+      {/* Compact Mobile Pricing Option Sheet */}
+      <MobileBottomSheet
+        open={pricingOptionSheet !== null}
+        onClose={() => setPricingOptionSheet(null)}
+        zIndexClass="z-[10000]"
+        maxWidthClass="md:max-w-[400px]"
+        title={
+          pricingOptionSheet === "SALE_DISC"
+            ? "Discount Type"
+            : pricingOptionSheet === "WHOLESALE_TAX"
+              ? "Wholesale Tax Type"
+              : pricingOptionSheet === "PURCHASE_TAX"
+                ? "Purchase Tax Type"
+                : "Sale Tax Type"
+        }
+      >
+        <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+          {pricingOptionSheet === "SALE_DISC"
+            ? [
+                { label: "Percentage (%)", value: "PERCENT" as const },
+                { label: "Amount (₹)", value: "FIXED" as const },
+              ].map((opt) => {
+                const selected = saleDiscountType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      setSaleDiscountType(opt.value);
+                      setPricingOptionSheet(null);
+                    }}
+                    className={`w-full px-4 py-3 text-left text-sm font-semibold flex items-center justify-between ${
+                      selected ? "bg-blue-50/80 text-blue-900" : "bg-white text-slate-700"
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {selected && <Check size={16} className="text-blue-600" />}
+                  </button>
+                );
+              })
+            : [
+                { label: "Without Tax", value: "WITHOUT_TAX" as const },
+                { label: "With Tax", value: "WITH_TAX" as const },
+              ].map((opt) => {
+                const current =
+                  pricingOptionSheet === "WHOLESALE_TAX"
+                    ? wholesaleTaxType
+                    : pricingOptionSheet === "PURCHASE_TAX"
+                      ? purchaseTaxType
+                      : saleTaxType;
+                const selected = current === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      if (pricingOptionSheet === "WHOLESALE_TAX") setWholesaleTaxType(opt.value);
+                      else if (pricingOptionSheet === "PURCHASE_TAX") setPurchaseTaxType(opt.value);
+                      else setSaleTaxType(opt.value);
+                      setPricingOptionSheet(null);
+                    }}
+                    className={`w-full px-4 py-3 text-left text-sm font-semibold flex items-center justify-between ${
+                      selected ? "bg-blue-50/80 text-blue-900" : "bg-white text-slate-700"
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {selected && <Check size={16} className="text-blue-600" />}
+                  </button>
+                );
+              })}
+        </div>
+      </MobileBottomSheet>
+
+      {/* Vyapar-style Select Unit Modal */}
+      <MobileBottomSheet
+        open={unitModalOpen}
+        onClose={() => setUnitModalOpen(false)}
+        zIndexClass="z-[10000]"
+        maxWidthClass="md:max-w-[560px]"
+        title="Select Unit"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setUnitModalOpen(false)}
+              className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-bold hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveUnitModal}
+              className="px-6 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-black tracking-wide"
+            >
+              SAVE
+            </button>
+          </>
+        }
+      >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[11px] font-black uppercase text-sky-600 block mb-1.5">
+                    BASE UNIT *
+                  </label>
+                  <select
+                    value={draftBaseUnit}
+                    onChange={(e) => setDraftBaseUnit(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border-2 border-amber-400 bg-white text-sm font-semibold text-slate-800 focus:outline-none"
+                  >
+                    <option value="None">None</option>
+                    {filteredBaseUnits.map((u) => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-black uppercase text-sky-600 block mb-1.5">
+                    SECONDARY UNIT (OPTIONAL)
+                  </label>
+                  <select
+                    value={draftSecondaryUnit || "None"}
+                    onChange={(e) => {
+                      const val = e.target.value === "None" ? "" : e.target.value;
+                      setDraftSecondaryUnit(val);
+                      if (val && (!draftConversionFactor || Number(draftConversionFactor) <= 0)) {
+                        setDraftConversionFactor("1");
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 focus:outline-none"
+                  >
+                    <option value="None">None</option>
+                    {filteredSecondaryUnits.map((u) => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {draftSecondaryUnit && draftSecondaryUnit !== "None" && (
+                <div className="p-3.5 rounded-xl bg-sky-50/60 border border-sky-200 space-y-2">
+                  <label className="text-[11px] font-black uppercase text-sky-700 block">
+                    Conversion Rate
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-700">
+                    <span>1 {draftBaseUnit} =</span>
+                    <input
+                      type="number"
+                      min="0.0001"
+                      step="any"
+                      value={draftConversionFactor}
+                      onChange={(e) => setDraftConversionFactor(e.target.value)}
+                      className="w-24 px-2.5 py-1.5 rounded-lg border border-sky-300 bg-white text-sm font-mono text-slate-900"
+                    />
+                    <span>{draftSecondaryUnit}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Preview: 1 {draftBaseUnit} = {Number(draftConversionFactor) > 0 ? draftConversionFactor : "?"} {draftSecondaryUnit}
+                  </p>
+                </div>
+              )}
+
+              {/* Custom Unit Creation */}
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <span className="text-[10px] font-black uppercase text-slate-400 block">
+                  Add Custom Unit
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Unit Name (e.g. TOLA)"
+                    value={newUnitName}
+                    onChange={(e) => setNewUnitName(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Short (e.g. Tola)"
+                    value={newUnitAbbr}
+                    onChange={(e) => setNewUnitAbbr(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleAddCustomUnit(newUnitName, newUnitAbbr)}
+                    disabled={!newUnitName.trim()}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold disabled:opacity-40 flex items-center justify-center gap-1"
+                  >
+                    <Plus size={13} /> Add Unit
+                  </button>
+                </div>
+              </div>
+      </MobileBottomSheet>
+
+      {/* Mobile Category Selection Bottom Sheet */}
+      <MobileBottomSheet
+        open={catSheetOpen}
+        onClose={() => setCatSheetOpen(false)}
+        zIndexClass="z-[10000]"
+        maxWidthClass="md:max-w-[480px]"
+        title="Select Category"
+        subtitle="Choose a category for this jewellery item."
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setCatSheetOpen(false)}
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCategory(draftCategory);
+                setCatSheetOpen(false);
+                setCatSearch("");
+              }}
+              className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black"
+            >
+              Confirm Category
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          {/* Search Input */}
+          <div className="relative flex items-center">
+            <Search size={15} className="absolute left-3 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search categories..."
+              value={catSearch}
+              onChange={(e) => setCatSearch(e.target.value)}
+              className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:border-blue-500"
+            />
+            {catSearch && (
+              <button
+                type="button"
+                onClick={() => setCatSearch("")}
+                className="absolute right-2.5 text-slate-400 hover:text-slate-600"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+
+          {/* + Add New Category */}
+          {!addingInlineCat ? (
+            <button
+              type="button"
+              onClick={() => {
+                setAddingInlineCat(true);
+                setInlineCatName(catSearch.trim());
+              }}
+              className="w-full px-3 py-2.5 rounded-xl border border-dashed border-blue-300 bg-blue-50/50 text-left text-xs font-black text-blue-600 hover:bg-blue-50 flex items-center gap-2"
+            >
+              <Plus size={15} /> Add New Category
+            </button>
+          ) : (
+            <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2.5">
+              <input
+                type="text"
+                placeholder="Category Name"
+                value={inlineCatName}
+                onChange={(e) => setInlineCatName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddInlineCategory();
+                  }
+                }}
+                className="w-full px-3 py-2 rounded-xl border border-blue-300 bg-white text-sm font-semibold focus:outline-none"
+                autoFocus
+              />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingInlineCat(false);
+                    setInlineCatName("");
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddInlineCategory}
+                  disabled={savingInlineCat}
+                  className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50"
+                >
+                  {savingInlineCat ? "Saving..." : "Save"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Category List */}
+          <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+            {filteredCategories.map((c) => {
+              const selected = draftCategory === c.name;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setDraftCategory(c.name)}
+                  className={`w-full px-3.5 py-3 text-left text-sm font-semibold flex items-center justify-between transition-colors ${
+                    selected ? "bg-blue-50/80 text-blue-900" : "bg-white hover:bg-slate-50 text-slate-700"
+                  }`}
+                >
+                  <span className="truncate">{c.name}</span>
+                  <span
+                    className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                      selected ? "bg-blue-600 border-blue-600 text-white" : "border-slate-300 bg-white"
+                    }`}
+                  >
+                    {selected && <Check size={12} />}
+                  </span>
+                </button>
+              );
+            })}
+            {filteredCategories.length === 0 && (
+              <div className="py-6 text-center text-xs text-slate-400 font-medium bg-white">
+                No matching category found.
+              </div>
+            )}
+          </div>
+        </div>
+      </MobileBottomSheet>
+
+      {/* Compact Mobile Pricing Option Sheet */}
+      <MobileBottomSheet
+        open={pricingOptionSheet !== null}
+        onClose={() => setPricingOptionSheet(null)}
+        zIndexClass="z-[10000]"
+        maxWidthClass="md:max-w-[400px]"
+        title={
+          pricingOptionSheet === "SALE_DISC"
+            ? "Discount Type"
+            : pricingOptionSheet === "WHOLESALE_TAX"
+              ? "Wholesale Tax Type"
+              : pricingOptionSheet === "PURCHASE_TAX"
+                ? "Purchase Tax Type"
+                : "Sale Tax Type"
+        }
+      >
+        <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+          {pricingOptionSheet === "SALE_DISC"
+            ? [
+                { label: "Percentage (%)", value: "PERCENT" as const },
+                { label: "Amount (₹)", value: "FIXED" as const },
+              ].map((opt) => {
+                const selected = saleDiscountType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      setSaleDiscountType(opt.value);
+                      setPricingOptionSheet(null);
+                    }}
+                    className={`w-full px-4 py-3 text-left text-sm font-semibold flex items-center justify-between ${
+                      selected ? "bg-blue-50/80 text-blue-900" : "bg-white text-slate-700"
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {selected && <Check size={16} className="text-blue-600" />}
+                  </button>
+                );
+              })
+            : [
+                { label: "Without Tax", value: "WITHOUT_TAX" as const },
+                { label: "With Tax", value: "WITH_TAX" as const },
+              ].map((opt) => {
+                const current =
+                  pricingOptionSheet === "WHOLESALE_TAX"
+                    ? wholesaleTaxType
+                    : pricingOptionSheet === "PURCHASE_TAX"
+                      ? purchaseTaxType
+                      : saleTaxType;
+                const selected = current === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      if (pricingOptionSheet === "WHOLESALE_TAX") setWholesaleTaxType(opt.value);
+                      else if (pricingOptionSheet === "PURCHASE_TAX") setPurchaseTaxType(opt.value);
+                      else setSaleTaxType(opt.value);
+                      setPricingOptionSheet(null);
+                    }}
+                    className={`w-full px-4 py-3 text-left text-sm font-semibold flex items-center justify-between ${
+                      selected ? "bg-blue-50/80 text-blue-900" : "bg-white text-slate-700"
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {selected && <Check size={16} className="text-blue-600" />}
+                  </button>
+                );
+              })}
+        </div>
+      </MobileBottomSheet>
+
+      {/* Mobile Tax Rate Selection Bottom Sheet */}
+      <MobileBottomSheet
+        open={taxSheetOpen}
+        onClose={() => setTaxSheetOpen(false)}
+        zIndexClass="z-[10000]"
+        maxWidthClass="md:max-w-[480px]"
+        title="Select Tax Rate"
+        subtitle="Choose GST / IGST rate for this item."
+      >
+        <div className="space-y-3">
+          <div className="relative flex items-center">
+            <Search size={15} className="absolute left-3 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search tax rates..."
+              value={taxSearch}
+              onChange={(e) => setTaxSearch(e.target.value)}
+              className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:border-blue-500"
+            />
+            {taxSearch && (
+              <button
+                type="button"
+                onClick={() => setTaxSearch("")}
+                className="absolute right-2.5 text-slate-400 hover:text-slate-600"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+
+          <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+            {TAX_RATE_OPTIONS.filter((r) => r.toLowerCase().includes(taxSearch.trim().toLowerCase())).map((rate) => {
+              const selected = taxRateLabel === rate;
+              return (
+                <button
+                  key={rate}
+                  type="button"
+                  onClick={() => {
+                    setTaxRateLabel(rate);
+                    const match = rate.match(/(\d+(?:\.\d+)?)%/);
+                    if (match) {
+                      setGstPercent(match[1]);
+                    } else if (rate === "None" || rate === "Exempt") {
+                      setGstPercent("0");
+                    }
+                    setTaxSheetOpen(false);
+                  }}
+                  className={`w-full px-3.5 py-3 text-left text-sm font-semibold flex items-center justify-between transition-colors ${
+                    selected ? "bg-blue-50/80 text-blue-900" : "bg-white hover:bg-slate-50 text-slate-700"
+                  }`}
+                >
+                  <span>{rate}</span>
+                  <span
+                    className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                      selected ? "bg-blue-600 border-blue-600 text-white" : "border-slate-300 bg-white"
+                    }`}
+                  >
+                    {selected && <Check size={12} />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </MobileBottomSheet>
+
+      {/* Compact Mobile Pricing Option Sheet */}
+      <MobileBottomSheet
+        open={pricingOptionSheet !== null}
+        onClose={() => setPricingOptionSheet(null)}
+        zIndexClass="z-[10000]"
+        maxWidthClass="md:max-w-[400px]"
+        title={
+          pricingOptionSheet === "SALE_DISC"
+            ? "Discount Type"
+            : pricingOptionSheet === "WHOLESALE_TAX"
+              ? "Wholesale Tax Type"
+              : pricingOptionSheet === "PURCHASE_TAX"
+                ? "Purchase Tax Type"
+                : "Sale Tax Type"
+        }
+      >
+        <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+          {pricingOptionSheet === "SALE_DISC"
+            ? [
+                { label: "Percentage (%)", value: "PERCENT" as const },
+                { label: "Amount (₹)", value: "FIXED" as const },
+              ].map((opt) => {
+                const selected = saleDiscountType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      setSaleDiscountType(opt.value);
+                      setPricingOptionSheet(null);
+                    }}
+                    className={`w-full px-4 py-3 text-left text-sm font-semibold flex items-center justify-between ${
+                      selected ? "bg-blue-50/80 text-blue-900" : "bg-white text-slate-700"
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {selected && <Check size={16} className="text-blue-600" />}
+                  </button>
+                );
+              })
+            : [
+                { label: "Without Tax", value: "WITHOUT_TAX" as const },
+                { label: "With Tax", value: "WITH_TAX" as const },
+              ].map((opt) => {
+                const current =
+                  pricingOptionSheet === "WHOLESALE_TAX"
+                    ? wholesaleTaxType
+                    : pricingOptionSheet === "PURCHASE_TAX"
+                      ? purchaseTaxType
+                      : saleTaxType;
+                const selected = current === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      if (pricingOptionSheet === "WHOLESALE_TAX") setWholesaleTaxType(opt.value);
+                      else if (pricingOptionSheet === "PURCHASE_TAX") setPurchaseTaxType(opt.value);
+                      else setSaleTaxType(opt.value);
+                      setPricingOptionSheet(null);
+                    }}
+                    className={`w-full px-4 py-3 text-left text-sm font-semibold flex items-center justify-between ${
+                      selected ? "bg-blue-50/80 text-blue-900" : "bg-white text-slate-700"
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {selected && <Check size={16} className="text-blue-600" />}
+                  </button>
+                );
+              })}
+        </div>
+      </MobileBottomSheet>
 
       {/* Manage Categories Modal */}
       {catModalOpen && typeof document !== "undefined" && createPortal(
