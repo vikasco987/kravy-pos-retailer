@@ -332,7 +332,7 @@ export default function ClientLayout({
 
         <div className="flex flex-1 overflow-hidden relative">
           {!isMobile && !isTerminal && !isKitchen && (
-            <div className="relative translate-x-0 z-50 print:hidden">
+            <div className="relative z-[9980] print:hidden">
               <Sidebar profile={profile} />
             </div>
           )}

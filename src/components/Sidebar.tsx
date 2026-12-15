@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSidebar } from "./SidebarContext";
@@ -552,8 +552,20 @@ function SidebarItem({ item, index, isActive, collapsed, isDark, pathname }: any
 
 export default function Sidebar({ profile, isMobile = false, onClose }: { profile?: any; isMobile?: boolean; onClose?: () => void }) {
   const { collapsed, setCollapsed } = useSidebar();
-  const { resolvedTheme } = useTheme();
   const pathname = usePathname();
+  const prevPathRef = useRef(pathname);
+
+  useEffect(() => {
+    setCollapsed(true);
+  }, []);
+
+  useEffect(() => {
+    if (prevPathRef.current !== pathname) {
+      prevPathRef.current = pathname;
+      setCollapsed(true);
+    }
+  }, [pathname, setCollapsed]);
+  const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
   const [mounted, setMounted] = useState(false);
   const { user: authUser, loading: authLoading } = useAuthContext();
@@ -668,22 +680,47 @@ export default function Sidebar({ profile, isMobile = false, onClose }: { profil
   if (!mounted) return null;
 
   return (
-    <div style={{
-      width: isMobile ? "100%" : (collapsed ? "72px" : "260px"),
-      minWidth: isMobile ? "100%" : (collapsed ? "72px" : "260px"),
+    <>
+      {!isMobile && (
+        <button
+          type="button"
+          onClick={() => setCollapsed(!collapsed)}
+          title={collapsed ? "Open Menu" : "Close Menu"}
+          className="fixed top-3 left-3 z-[9990] w-9 h-9 rounded-xl bg-white border border-slate-200 shadow-md flex items-center justify-center text-slate-700 hover:bg-slate-50 transition-colors"
+        >
+          {collapsed ? <Menu size={18} /> : <X size={18} />}
+        </button>
+      )}
+      {!isMobile && !collapsed && (
+        <div
+          onClick={() => setCollapsed(true)}
+          className="fixed inset-0 z-[9975] bg-black/30 backdrop-blur-[1px]"
+        />
+      )}
+      <div style={{
+      position: isMobile ? undefined : "fixed",
+      top: isMobile ? undefined : 0,
+      left: isMobile ? undefined : 0,
+      zIndex: isMobile ? undefined : 9980,
+      width: isMobile ? "100%" : (collapsed ? "0px" : "260px"),
+      minWidth: isMobile ? "100%" : (collapsed ? "0px" : "260px"),
       height: "100%",
       background: isDark
         ? "linear-gradient(145deg, #0F0F23 0%, #1A1A2E 50%, #16213E 100%)"
         : "linear-gradient(145deg, #F8FAFC 0%, #F1F5F9 50%, #E2E8F0 100%)",
-      borderRight: isDark
-        ? "1px solid rgba(139,92,246,0.15)"
-        : "1px solid rgba(139,92,246,0.1)",
+      borderRight: collapsed && !isMobile
+        ? "none"
+        : isDark
+          ? "1px solid rgba(139,92,246,0.15)"
+          : "1px solid rgba(139,92,246,0.1)",
       display: "flex",
       flexDirection: "column",
-      transition: "all 0.4s cubic-bezier(.4,0,.2,1)",
-      boxShadow: isDark
-        ? "4px 0 32px rgba(0,0,0,0.6), 0 0 0 1px rgba(139,92,246,0.08)"
-        : "4px 0 24px rgba(0,0,0,0.04), 0 0 0 1px rgba(139,92,246,0.05)",
+      transition: "all 0.3s cubic-bezier(.4,0,.2,1)",
+      boxShadow: collapsed && !isMobile
+        ? "none"
+        : isDark
+          ? "4px 0 32px rgba(0,0,0,0.6), 0 0 0 1px rgba(139,92,246,0.08)"
+          : "4px 0 24px rgba(0,0,0,0.04), 0 0 0 1px rgba(139,92,246,0.05)",
       overflow: "hidden",
     }}>
 
@@ -1302,5 +1339,6 @@ export default function Sidebar({ profile, isMobile = false, onClose }: { profil
       </motion.div>
     </div>
   </div>
+  </>
   );
 }

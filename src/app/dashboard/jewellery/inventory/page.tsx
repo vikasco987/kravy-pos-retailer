@@ -2,11 +2,30 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
-import Link from "next/link";
-import { Package, AlertTriangle, Search, Plus, Minus, Printer, RefreshCw, Settings, Save, SlidersHorizontal } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  Package,
+  Search,
+  Printer,
+  RefreshCw,
+  MoreVertical,
+  Eye,
+  Pencil,
+  PlusCircle,
+  MinusCircle,
+  Trash2,
+  Maximize2,
+  Minimize2,
+  Download,
+  ArrowLeft,
+  PanelLeftOpen,
+  PanelLeftClose,
+  Filter,
+} from "lucide-react";
 import { toast } from "sonner";
-import JewelleryItem360Modal from "@/components/jewellery/JewelleryItem360Modal";
 import { MobileBottomSheet } from "@/components/ui/MobileBottomSheet";
+import { CategoryTabPanel } from "@/components/jewellery/CategoryTabPanel";
+import { useSidebar } from "@/components/SidebarContext";
 
 const CODE39_MAP: Record<string, string> = {
   "0": "nnnwwnwnn", "1": "wnnwnnnnw", "2": "nnwwnnnnw", "3": "wnwwnnnnn",
@@ -33,501 +52,728 @@ function BarcodeSvg({ value }: { value: string }) {
       if (i % 2 === 0) bars.push({ x, w });
       x += w;
     }
-    x += 1; // inter-character gap
+    x += 1;
   }
   return (
-    <svg viewBox={`0 0 ${x} 36`} className="w-full h-9 mx-auto" preserveAspectRatio="none">
-      {bars.map((b, i) => (
-        <rect key={i} x={b.x} y={0} width={b.w} height={36} fill="#000" />
+    <svg viewBox={`0 0 ${x} 36`} className="w-full h-7" preserveAspectRatio="none">
+      {bars.map((b, idx) => (
+        <rect key={idx} x={b.x} y={0} width={b.w} height={36} fill="#000" />
       ))}
     </svg>
   );
 }
 
 export default function JewelleryInventoryPage() {
+  const router = useRouter();
+  const { collapsed, setCollapsed } = useSidebar();
   const [items, setItems] = useState<any[]>([]);
-  const [item360Id, setItem360Id] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [fullView, setFullView] = useState(false);
+  const [mobileShowDetail, setMobileShowDetail] = useState(false);
+  const [mainTab, setMainTab] = useState<"PRODUCTS" | "SERVICES" | "CATEGORY" | "UNITS">("PRODUCTS");
+  const [categoriesList, setCategoriesList] = useState<any[]>([]);
+  const [unitsList, setUnitsList] = useState<any[]>([]);
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [draftCategories, setDraftCategories] = useState<string[]>([]);
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
+  const [catFilterSearch, setCatFilterSearch] = useState("");
+
+  // Selected Item Ledger
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [ledgerSummary, setLedgerSummary] = useState<any>({});
+  const [movements, setMovements] = useState<any[]>([]);
+  const [txSearch, setTxSearch] = useState("");
+  const [txType, setTxType] = useState("ALL");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+
+  // Three-dot menu & Modals
+  const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+  const [viewTarget, setViewTarget] = useState<any | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [labelItem, setLabelItem] = useState<any | null>(null);
+
+  // Adjust Stock (Stock In / Stock Out)
   const [adjustTarget, setAdjustTarget] = useState<any | null>(null);
   const [adjustType, setAdjustType] = useState<"INCREASE" | "DECREASE">("INCREASE");
   const [adjustQty, setAdjustQty] = useState("1");
-  const [adjustReason, setAdjustReason] = useState("Physical Count Correction");
+  const [adjustReason, setAdjustReason] = useState("Opening Stock");
   const [adjustRemarks, setAdjustRemarks] = useState("");
   const [savingAdjust, setSavingAdjust] = useState(false);
-  const [savedStocks, setSavedStocks] = useState<Record<string, number>>({});
-  const [draftStocks, setDraftStocks] = useState<Record<string, number>>({});
-  const [savingIds, setSavingIds] = useState<Record<string, boolean>>({});
-  const [bulkSaving, setBulkSaving] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"ALL" | "LOW" | "OUT" | "IN">("ALL");
-  const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
-  const [showLowStockWarning, setShowLowStockWarning] = useState(true);
-  const [allowZeroStockBilling, setAllowZeroStockBilling] = useState(true);
-  const [labelItem, setLabelItem] = useState<any | null>(null);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("kravy_jewellery_inventory_settings");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (typeof parsed.showLowStockWarning === "boolean") setShowLowStockWarning(parsed.showLowStockWarning);
-        if (typeof parsed.allowZeroStockBilling === "boolean") setAllowZeroStockBilling(parsed.allowZeroStockBilling);
-      }
-    } catch {}
-    loadItems();
-  }, []);
-
-  const saveSettings = (nextWarn: boolean, nextZero: boolean) => {
-    setShowLowStockWarning(nextWarn);
-    setAllowZeroStockBilling(nextZero);
-    try {
-      localStorage.setItem(
-        "kravy_jewellery_inventory_settings",
-        JSON.stringify({ showLowStockWarning: nextWarn, allowZeroStockBilling: nextZero })
-      );
-      toast.success("Inventory settings saved");
-    } catch {}
-  };
 
   const loadItems = async () => {
     setLoading(true);
     try {
       const res = await fetch("/api/jewellery/items");
-      const data = await res.json();
-      const list = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
-      setItems(list);
-      const map: Record<string, number> = {};
-      for (const it of list) map[it.id] = Number(it.stockQty || 0);
-      setSavedStocks(map);
-      setDraftStocks(map);
+      if (res.ok) {
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : [];
+        setItems(list);
+        if (list.length > 0 && !selectedId) {
+          setSelectedId(list[0].id);
+        }
+      }
     } catch {
-      toast.error("Failed to load jewellery inventory");
+      toast.error("Failed to load inventory");
     } finally {
       setLoading(false);
     }
   };
 
-  const setDraftQty = (id: string, nextQty: number) => {
-    const qty = Math.max(0, Math.floor(Number.isNaN(nextQty) ? 0 : nextQty));
-    setDraftStocks((prev) => ({ ...prev, [id]: qty }));
+  const loadLedger = async (id: string) => {
+    setLedgerLoading(true);
+    try {
+      const res = await fetch(`/api/jewellery/items/${id}/movements`);
+      if (res.ok) {
+        const data = await res.json();
+        setLedgerSummary(data.summary || {});
+        setMovements(Array.isArray(data.movements) ? data.movements : []);
+      }
+    } catch {
+      toast.error("Failed to load stock history");
+    } finally {
+      setLedgerLoading(false);
+    }
   };
 
-  const dirtyIds = useMemo(
-    () =>
-      items
-        .map((it) => it.id)
-        .filter((id) => (draftStocks[id] ?? 0) !== (savedStocks[id] ?? 0)),
-    [items, draftStocks, savedStocks]
-  );
+  useEffect(() => {
+    setCollapsed(true);
+    return () => setCollapsed(false);
+  }, [setCollapsed]);
 
   useEffect(() => {
-    const handler = (e: BeforeUnloadEvent) => {
-      if (dirtyIds.length > 0) {
-        e.preventDefault();
-        e.returnValue = "";
-      }
-    };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [dirtyIds.length]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const onFocus = () => {
-      if (document.visibilityState === "visible") fetchItems();
-    };
-    window.addEventListener("focus", onFocus);
-    let bc: BroadcastChannel | null = null;
-    if ("BroadcastChannel" in window) {
-      bc = new BroadcastChannel("kravy-jewellery-sync");
-      bc.onmessage = () => fetchItems();
-    }
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      bc?.close();
-    };
+    loadItems();
+    fetch("/api/jewellery/categories").then((r) => (r.ok ? r.json() : [])).then((d) => setCategoriesList(Array.isArray(d) ? d : [])).catch(() => {});
+    fetch("/api/jewellery/units").then((r) => (r.ok ? r.json() : [])).then((d) => setUnitsList(Array.isArray(d) ? d : [])).catch(() => {});
   }, []);
 
-  const saveSingleStock = async (id: string) => {
-    const qty = Math.max(0, Math.floor(draftStocks[id] ?? 0));
-    setSavingIds((prev) => ({ ...prev, [id]: true }));
-    try {
-      const res = await fetch(`/api/jewellery/items/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stockQty: qty }),
-      });
-      if (!res.ok) throw new Error("Failed to save stock");
-      setSavedStocks((prev) => ({ ...prev, [id]: qty }));
-      setItems((prev) => prev.map((it) => (it.id === id ? { ...it, stockQty: qty } : it)));
-      toast.success("Stock saved");
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to save stock");
-    } finally {
-      setSavingIds((prev) => ({ ...prev, [id]: false }));
+  useEffect(() => {
+    if (selectedId) {
+      loadLedger(selectedId);
     }
-  };
+  }, [selectedId]);
 
-  const saveAllChanges = async () => {
-    if (dirtyIds.length === 0) return;
-    setBulkSaving(true);
-    try {
-      const updates = dirtyIds.map((id) => ({
-        id,
-        stockQty: Math.max(0, Math.floor(draftStocks[id] ?? 0)),
-      }));
-      const res = await fetch("/api/jewellery/items/bulk-stock", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ updates }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Bulk save failed");
-
-      const okMap: Record<string, number> = {};
-      for (const r of data.results || []) {
-        if (r.ok) okMap[r.id] = r.stockQty;
-      }
-      setSavedStocks((prev) => ({ ...prev, ...okMap }));
-      setItems((prev) =>
-        prev.map((it) => (okMap[it.id] !== undefined ? { ...it, stockQty: okMap[it.id] } : it))
-      );
-
-      if (data.failed > 0) {
-        toast.error(`${data.succeeded} saved, ${data.failed} failed`);
-      } else {
-        toast.success(`${data.succeeded} item(s) updated successfully`);
-      }
-    } catch (err: any) {
-      toast.error(err?.message || "Bulk save failed");
-    } finally {
-      setBulkSaving(false);
-    }
-  };
-
-  const categories = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const it of items) {
-      const cat = String(it.category || "Other Items").trim() || "Other Items";
-      map.set(cat, (map.get(cat) || 0) + 1);
-    }
-    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [items]);
-
-  const filtered = useMemo(() => {
+  const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items
-      .filter((it) => {
-        if (selectedCategory !== "ALL") {
-          const cat = String(it.category || "Other Items").trim() || "Other Items";
-          if (cat !== selectedCategory) return false;
-        }
-        const qty = Number(it.stockQty || 0);
-        const thresh = Number(it.lowStockThreshold ?? 5);
-        if (filter === "OUT") return qty <= 0;
-        if (filter === "LOW") return qty > 0 && qty <= thresh;
-        if (filter === "IN") return qty > thresh;
-        return true;
-      })
-      .filter((it) =>
-        !q
-          ? true
-          : (it.itemName || "").toLowerCase().includes(q) ||
-            (it.barcode || "").toLowerCase().includes(q) ||
-            (it.sku || "").toLowerCase().includes(q)
-      );
-  }, [items, search, filter]);
+    return items.filter((it) => {
+      if (selectedCategories.length > 0) {
+        const cat = String(it.category || "").toLowerCase();
+        if (!selectedCategories.some((c) => c.toLowerCase() === cat)) return false;
+      }
+      if (!q) return true;
+      return `${it.itemName || ""} ${it.sku || ""} ${it.barcode || ""} ${it.category || ""}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [items, search, selectedCategories]);
 
-  const stats = useMemo(() => {
-    let low = 0;
-    let out = 0;
-    let totalUnits = 0;
-    for (const it of items) {
-      const qty = Number(it.stockQty || 0);
-      const thresh = Number(it.lowStockThreshold ?? 5);
-      totalUnits += qty;
-      if (qty <= 0) out++;
-      else if (qty <= thresh) low++;
-    }
-    return { total: items.length, low, out, totalUnits };
-  }, [items]);
+  const selectedItem = useMemo(
+    () => items.find((it) => it.id === selectedId) || null,
+    [items, selectedId]
+  );
+
+  const filteredMovements = useMemo(() => {
+    const q = txSearch.trim().toLowerCase();
+    return movements.filter((m) => {
+      if (txType !== "ALL" && m.movementType !== txType) return false;
+      if (fromDate && new Date(m.createdAt) < new Date(fromDate)) return false;
+      if (toDate && new Date(m.createdAt) > new Date(`${toDate}T23:59:59`)) return false;
+      if (q) {
+        const hay = `${m.billNumber || ""} ${m.partyName || ""} ${m.reason || ""} ${m.movementType || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [movements, txSearch, txType, fromDate, toDate]);
 
   const handlePrintLabel = (it: any) => {
     setLabelItem(it);
-    setTimeout(() => window.print(), 100);
+    setTimeout(() => window.print(), 150);
+  };
+
+  const handleExportCsv = () => {
+    if (!selectedItem) return;
+    const headers = ["Date & Time", "Type", "Invoice/Ref", "Party", "Stock In", "Stock Out", "Balance", "By", "Notes"];
+    const rows = filteredMovements.map((m) => {
+      const chg = Number(m.quantityChanged || 0);
+      return [
+        new Date(m.createdAt).toLocaleString("en-IN"),
+        m.movementType || "",
+        m.billNumber || "",
+        m.partyName || "",
+        chg > 0 ? chg : 0,
+        chg < 0 ? Math.abs(chg) : 0,
+        m.stockAfter ?? "",
+        m.createdBy || "",
+        (m.reason || "").replace(/"/g, '""'),
+      ]
+        .map((v) => `"${v}"`)
+        .join(",");
+    });
+    const csv = [headers.join(","), ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${selectedItem.itemName.replace(/\s+/g, "_")}_stock_history.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const openAdjust = (it: any, type: "INCREASE" | "DECREASE") => {
+    setAdjustTarget(it);
+    setAdjustType(type);
+    setAdjustQty("1");
+    setAdjustReason(type === "INCREASE" ? "Opening Stock" : "Damage / Broken");
+    setAdjustRemarks("");
+    setMenuOpenId(null);
   };
 
   return (
-    <div data-jewellery-page="true" className="w-full min-w-0 p-0 md:p-6 pb-24 md:pb-8 space-y-4">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
-        <div className="pl-12 md:pl-0">
-          <h1 className="text-xl md:text-2xl font-black text-slate-900 flex items-center gap-2">
-            <Package size={20} className="text-amber-600" />
-            Jewellery Inventory &amp; Stock
-          </h1>
-          <p className="text-xs text-slate-500">
-            Manage Jewellery stock quantities, low-stock alerts &amp; barcode labels
-          </p>
-        </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          {dirtyIds.length > 0 && (
-            <button
-              type="button"
-              disabled={bulkSaving}
-              onClick={saveAllChanges}
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 shadow-sm disabled:opacity-60"
-            >
-              <Save size={14} />
-              {bulkSaving ? "Saving..." : `Save All Changes (${dirtyIds.length})`}
-            </button>
-          )}
+    <div className="-m-4 sm:-m-6 lg:-m-8 w-[calc(100%+2rem)] sm:w-[calc(100%+3rem)] lg:w-[calc(100%+4rem)] h-[100dvh] flex flex-col bg-white print:hidden overflow-hidden">
+      {/* Top Business Toolbar */}
+      <div className="pl-12 pr-4 py-2 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
-            onClick={loadItems}
-            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold hover:bg-slate-50 flex items-center gap-1.5"
+            title={collapsed ? "Open Sidebar" : "Close Sidebar"}
+            onClick={() => setCollapsed(!collapsed)}
+            className="hidden md:flex p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 shrink-0"
           >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
+            {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+          </button>
+          <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+          <span className="text-sm font-bold text-slate-800 truncate">Kravy Jewellery</span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => router.push("/dashboard/jewellery/labels")}
+            className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1"
+          >
+            <Printer size={13} /> Label Print
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push("/dashboard/jewellery/select")}
+            className="px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold flex items-center gap-1"
+          >
+            + Add Sale
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push("/dashboard/jewellery/items")}
+            className="px-3 py-1.5 rounded-full bg-sky-50 hover:bg-sky-100 text-blue-600 text-xs font-bold flex items-center gap-1"
+          >
+            + Add Purchase
+          </button>
+          <button
+            type="button"
+            title="Add Item"
+            onClick={() => router.push("/dashboard/jewellery/items")}
+            className="w-7 h-7 rounded-full bg-sky-50 hover:bg-sky-100 text-blue-600 text-sm font-black flex items-center justify-center"
+          >
+            +
           </button>
         </div>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-4 gap-1.5 sm:gap-3 print:hidden">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-[11px] font-bold uppercase text-slate-500">Total Items</div>
-          <div className="text-xl font-black text-slate-900 mt-1">{stats.total}</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-[11px] font-bold uppercase text-slate-500">Total Stock Units</div>
-          <div className="text-xl font-black text-indigo-600 mt-1">{stats.totalUnits}</div>
-        </div>
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
-          <div className="text-[11px] font-bold uppercase text-amber-800">Low Stock</div>
-          <div className="text-xl font-black text-amber-700 mt-1">{stats.low}</div>
-        </div>
-        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4">
-          <div className="text-[11px] font-bold uppercase text-rose-700">Out of Stock</div>
-          <div className="text-xl font-black text-rose-700 mt-1">{stats.out}</div>
-        </div>
-      </div>
-
-      {/* Low Stock Settings */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
-        <div className="flex items-center gap-2 text-xs font-black text-slate-800">
-          <Settings size={15} className="text-slate-500" /> Inventory &amp; Low Stock Settings
-        </div>
-        <div className="flex flex-wrap items-center gap-4 text-xs font-bold text-slate-700">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showLowStockWarning}
-              onChange={(e) => saveSettings(e.target.checked, allowZeroStockBilling)}
-              className="rounded"
-            />
-            Show Low Stock Warning
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={allowZeroStockBilling}
-              onChange={(e) => saveSettings(showLowStockWarning, e.target.checked)}
-              className="rounded"
-            />
-            Allow Billing on Zero Stock
-          </label>
-        </div>
-      </div>
-
-      {/* Left Categories + Right Inventory List */}
-      <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-4 items-start print:hidden">
-        {/* Left Categories Sidebar */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-1">
-          <div className="px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400">
-            Categories
-          </div>
+      {/* Horizontal Navigation Tabs */}
+      <div className="grid grid-cols-4 border-b border-slate-200 bg-white shrink-0">
+        {(["PRODUCTS", "SERVICES", "CATEGORY", "UNITS"] as const).map((t) => (
           <button
+            key={t}
             type="button"
-            onClick={() => setSelectedCategory("ALL")}
-            className={`w-full px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center justify-between transition-colors ${
-              selectedCategory === "ALL"
-                ? "bg-blue-50 text-blue-700 border-l-4 border-blue-600"
-                : "text-slate-700 hover:bg-slate-50"
+            onClick={() => setMainTab(t)}
+            className={`py-2.5 text-xs font-black tracking-wide border-b-2 transition-colors ${
+              mainTab === t
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-slate-400 hover:text-slate-700"
             }`}
           >
-            <span>All Categories</span>
-            <span className="text-[11px] font-mono opacity-75">{items.length}</span>
+            {t}
           </button>
-          <div className="max-h-[420px] overflow-y-auto space-y-0.5">
-            {categories.map(([cat, count]) => {
-              const active = selectedCategory === cat;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`w-full px-3 py-2 rounded-xl text-left text-xs font-semibold flex items-center justify-between transition-colors ${
-                    active
-                      ? "bg-blue-50 text-blue-700 border-l-4 border-blue-600 font-bold"
-                      : "text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  <span className="truncate">{cat}</span>
-                  <span className="text-[11px] font-mono opacity-75 ml-2 shrink-0">{count}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Right: Search & Filter + Inventory List */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <div className="relative flex-1">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search item name, barcode, SKU..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-10 pl-8 pr-3 rounded-xl border border-slate-200 text-xs"
-            />
-          </div>
-          <div className="flex gap-1.5 flex-wrap">
-            {(["ALL", "LOW", "OUT", "IN"] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFilter(f)}
-                className={`px-3 py-2 rounded-xl text-xs font-bold ${
-                  filter === f ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"
-                }`}
-              >
-                {f === "ALL" ? "All" : f === "LOW" ? "Low Stock" : f === "OUT" ? "Out of Stock" : "In Stock"}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Items List */}
-        <div className="space-y-2">
-          {filtered.map((it) => {
-            const qty = draftStocks[it.id] ?? Number(it.stockQty || 0);
-            const isDirty = (draftStocks[it.id] ?? 0) !== (savedStocks[it.id] ?? 0);
-            const isSavingItem = Boolean(savingIds[it.id]);
-            const thresh = Number(it.lowStockThreshold ?? 5);
-            const isOut = qty <= 0;
-            const isLow = qty > 0 && qty <= thresh;
-
-            return (
-              <div
-                key={it.id}
-                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border ${
-                  isDirty ? "border-amber-300 bg-amber-50/40" : "border-slate-100 bg-slate-50/60"
-                }`}
-              >
-                <div>
-                  <div className="font-black text-sm text-slate-900 flex items-center gap-2 flex-wrap">
-                    {it.itemName}
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">
-                      {it.metalType}
-                    </span>
-                    {isDirty && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 font-bold">
-                        Unsaved
-                      </span>
-                    )}
-                    {showLowStockWarning && isOut && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold flex items-center gap-1">
-                        <AlertTriangle size={10} /> Out of Stock
-                      </span>
-                    )}
-                    {showLowStockWarning && isLow && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold flex items-center gap-1">
-                        <AlertTriangle size={10} /> Low Stock
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
-                    {it.barcode ? `Barcode: ${it.barcode}` : "No Barcode"} {it.sku ? `• SKU: ${it.sku}` : ""} • Tunch: {it.defaultTunch}%
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
-                  <div className="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-black text-slate-800 shrink-0">
-                    Stock: {it.stockQty ?? 0}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdjustTarget(it);
-                      setAdjustType("INCREASE");
-                      setAdjustQty("1");
-                      setAdjustReason("Physical Count Correction");
-                      setAdjustRemarks("");
-                    }}
-                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5 shrink-0"
-                  >
-                    <SlidersHorizontal size={13} /> Adjust Stock
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handlePrintLabel(it)}
-                    className="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 flex items-center gap-1.5 shrink-0"
-                  >
-                    <Printer size={13} /> Print Label
-                  </button>
-                  <Link
-                    href={`/dashboard/jewellery/inventory/${it.id}`}
-                    className="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold shrink-0"
-                  >
-                    History / 360°
-                  </Link>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        </div>
+        ))}
       </div>
 
-      {/* Printable Barcode Label (50mm x 25mm) */}
-      {labelItem && typeof document !== "undefined" && createPortal(
-        <div id="jewellery-barcode-print-root" className="hidden print:flex flex-col items-center justify-center w-[50mm] h-[25mm] px-2.5 py-1 box-border text-center font-mono bg-white overflow-hidden">
-          <style>{`
-            @media print {
-              @page { size: 50mm 25mm; margin: 0; }
-              html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
-              body > *:not(#jewellery-barcode-print-root) { display: none !important; }
-              #jewellery-barcode-print-root { display: flex !important; }
-            }
-          `}</style>
-          <div className="text-[10px] font-black leading-tight truncate w-full">{labelItem.itemName}</div>
-          <div className="text-[8px] leading-tight mb-0.5">
-            {labelItem.metalType} • Tunch {labelItem.defaultTunch}%
-          </div>
-          <BarcodeSvg value={labelItem.barcode || labelItem.sku || labelItem.id.slice(-6)} />
-          <div className="text-[9px] font-bold tracking-wider leading-tight mt-0.5">
-            {labelItem.barcode || labelItem.sku || labelItem.id.slice(-6)}
-          </div>
-        </div>,
-        document.body
+      {mainTab === "SERVICES" && (
+        <div className="flex-1 p-6 flex items-center justify-center text-xs text-slate-500">
+          Jewellery Services (Polishing, Repairing, Hallmarking) — coming soon.
+        </div>
       )}
-      <JewelleryItem360Modal itemId={item360Id} onClose={() => setItem360Id(null)} />
 
+      {mainTab === "CATEGORY" && (
+        <CategoryTabPanel
+          items={items}
+          categories={categoriesList}
+          onRefresh={() => {
+            loadItems();
+            fetch("/api/jewellery/categories").then((r) => (r.ok ? r.json() : [])).then((d) => setCategoriesList(Array.isArray(d) ? d : [])).catch(() => {});
+          }}
+        />
+      )}
+
+      {mainTab === "UNITS" && (
+        <div className="flex-1 p-4 md:p-6 overflow-y-auto">
+          <div className="max-w-2xl bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
+            <div className="px-4 py-2.5 bg-slate-50 text-[11px] font-black uppercase text-slate-500">
+              Custom Units
+            </div>
+            {unitsList.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-400">
+                Standard units (PIECES, GRAMMES, CARAT, TOLA, RATTI) are active. Add custom units from Item Master.
+              </div>
+            ) : (
+              unitsList.map((u) => (
+                <div key={u.id} className="px-4 py-2.5 text-xs font-bold text-slate-800">
+                  {u.name}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Split Screen (PRODUCTS) */}
+      {mainTab === "PRODUCTS" && (
+      <div className="flex-1 flex min-h-0 overflow-hidden bg-slate-50/40">
+        {/* LEFT PANEL: PRODUCTS */}
+        {!fullView && (
+          <div
+            className={`${
+              mobileShowDetail ? "hidden lg:flex" : "flex"
+            } w-full lg:w-[310px] xl:w-[340px] bg-white border-r border-slate-200 flex-col shrink-0`}
+          >
+            <div className="p-3 border-b border-slate-100 flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Search products..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <button
+                type="button"
+                title="Filter by Category"
+                onClick={() => {
+                  setDraftCategories(selectedCategories);
+                  setCatFilterSearch("");
+                  setFilterModalOpen(true);
+                }}
+                className={`relative p-2 rounded-xl border text-xs font-bold shrink-0 transition-colors ${
+                  selectedCategories.length > 0
+                    ? "bg-blue-50 border-blue-500 text-blue-600"
+                    : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <Filter size={15} />
+                {selectedCategories.length > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-blue-600 text-white text-[9px] font-black flex items-center justify-center">
+                    {selectedCategories.length}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            <div className="px-3 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-[10px] font-black uppercase text-slate-400">
+              <span>Item</span>
+              <span>Qty</span>
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+              {loading ? (
+                <div className="p-6 text-center text-xs text-slate-400">Loading products...</div>
+              ) : filteredItems.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400">No products found.</div>
+              ) : (
+                filteredItems.map((it) => {
+                  const isSelected = it.id === selectedId;
+                  const qty = Number(it.stockQty ?? 0);
+                  const low = qty > 0 && qty <= Number(it.lowStockThreshold ?? 5);
+                  return (
+                    <div
+                      key={it.id}
+                      onClick={() => {
+                        setSelectedId(it.id);
+                        setMobileShowDetail(true);
+                        setMenuOpenId(null);
+                      }}
+                      className={`relative px-3 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                        isSelected ? "bg-sky-50/90 border-l-4 border-blue-600" : "hover:bg-slate-50"
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-slate-900 truncate">{it.itemName}</div>
+                        <div className="text-[10px] text-slate-400 truncate">
+                          {it?.metalType || "GOLD"} • {it?.category || "Other"}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`text-xs font-black font-mono ${
+                            qty <= 0 ? "text-rose-600" : low ? "text-amber-600" : "text-emerald-600"
+                          }`}
+                        >
+                          {qty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMenuOpenId((prev) => (prev === it.id ? null : it.id));
+                          }}
+                          className="p-1 rounded-lg hover:bg-slate-200/70 text-slate-500"
+                        >
+                          <MoreVertical size={14} />
+                        </button>
+                      </div>
+
+                      {menuOpenId === it.id && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute right-3 top-10 z-30 w-44 bg-white border border-slate-200 rounded-xl shadow-xl py-1 text-xs font-semibold text-slate-700"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setViewTarget(it);
+                              setMenuOpenId(null);
+                            }}
+                            className="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2"
+                          >
+                            <Eye size={13} /> View Item
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => router.push("/dashboard/jewellery/items")}
+                            className="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2"
+                          >
+                            <Pencil size={13} /> Edit Item
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handlePrintLabel(it);
+                              setMenuOpenId(null);
+                            }}
+                            className="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2"
+                          >
+                            <Printer size={13} /> Print Label
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openAdjust(it, "INCREASE")}
+                            className="w-full px-3 py-2 text-left hover:bg-emerald-50 text-emerald-700 flex items-center gap-2"
+                          >
+                            <PlusCircle size={13} /> Stock In
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openAdjust(it, "DECREASE")}
+                            className="w-full px-3 py-2 text-left hover:bg-rose-50 text-rose-700 flex items-center gap-2"
+                          >
+                            <MinusCircle size={13} /> Stock Out
+                          </button>
+                          <div className="my-1 border-t border-slate-100" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeleteTarget(it);
+                              setMenuOpenId(null);
+                            }}
+                            className="w-full px-3 py-2 text-left hover:bg-rose-50 text-rose-600 flex items-center gap-2"
+                          >
+                            <Trash2 size={13} /> Delete Item
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* RIGHT PANEL: PRODUCT DETAILS & HISTORY */}
+        <div
+          className={`${
+            mobileShowDetail || fullView ? "flex" : "hidden lg:flex"
+          } flex-1 flex-col min-w-0 overflow-y-auto p-2 md:p-3 space-y-2.5`}
+        >
+          {!selectedItem ? (
+            <div className="flex-1 flex items-center justify-center text-xs text-slate-400">
+              Select a product from the left list to view details and stock history.
+            </div>
+          ) : (
+            <>
+              {/* Mobile Back */}
+              <div className="lg:hidden flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMobileShowDetail(false)}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 flex items-center gap-1"
+                >
+                  <ArrowLeft size={13} /> Back to Products
+                </button>
+              </div>
+
+              {/* Product Header Card */}
+              <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    {selectedItem.imageUrl ? (
+                      <img
+                        src={selectedItem.imageUrl}
+                        alt={selectedItem.itemName}
+                        className="w-12 h-12 rounded-xl object-cover border border-slate-200"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400">
+                        <Package size={20} />
+                      </div>
+                    )}
+                    <div>
+                      <h2 className="text-base font-black text-slate-900">{selectedItem.itemName}</h2>
+                      <p className="text-[11px] text-slate-500 font-mono">
+                        {selectedItem?.metalType || "GOLD"} • {selectedItem?.defaultTunch ?? 91.6}% • {selectedItem?.category || "Other"}
+                        {selectedItem.sku ? ` • SKU: ${selectedItem.sku}` : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Current Stock</div>
+                    <div className="text-xl font-black text-emerald-600">
+                      {selectedItem.stockQty ?? 0}{" "}
+                      <span className="text-xs font-semibold text-slate-500">{selectedItem.unit || "PCS"}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2 border-t border-slate-100">
+                  <div className="p-2.5 rounded-xl bg-slate-50">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Opening</div>
+                    <div className="text-sm font-black text-slate-800">
+                      {selectedItem.openingQty ?? ledgerSummary?.openingStock ?? 0}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-emerald-50/60">
+                    <div className="text-[10px] font-bold uppercase text-emerald-700">Stock In</div>
+                    <div className="text-sm font-black text-emerald-700">+{ledgerSummary?.totalStockIn ?? 0}</div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-rose-50/60">
+                    <div className="text-[10px] font-bold uppercase text-rose-700">Stock Out</div>
+                    <div className="text-sm font-black text-rose-700">-{ledgerSummary?.totalStockOut ?? 0}</div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-blue-50/60">
+                    <div className="text-[10px] font-bold uppercase text-blue-700">Total Sold</div>
+                    <div className="text-sm font-black text-blue-700">{ledgerSummary?.totalSold ?? 0}</div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-100">
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Current</div>
+                    <div className="text-sm font-black text-slate-900">{selectedItem.stockQty ?? 0}</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Transactions Table */}
+              <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2.5 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-700">Transactions</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder="Search invoice, party..."
+                      value={txSearch}
+                      onChange={(e) => setTxSearch(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                    />
+                    <select
+                      value={txType}
+                      onChange={(e) => setTxType(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold"
+                    >
+                      <option value="ALL">All Types</option>
+                      <option value="OPENING_STOCK">Opening Stock</option>
+                      <option value="SALE">Sale</option>
+                      <option value="PURCHASE">Purchase</option>
+                      <option value="MANUAL_STOCK_IN">Stock In</option>
+                      <option value="MANUAL_STOCK_OUT">Stock Out</option>
+                    </select>
+                    <input
+                      type="date"
+                      value={fromDate}
+                      onChange={(e) => setFromDate(e.target.value)}
+                      className="px-2 py-1.5 rounded-lg border border-slate-200 text-xs"
+                    />
+                    <input
+                      type="date"
+                      value={toDate}
+                      onChange={(e) => setToDate(e.target.value)}
+                      className="px-2 py-1.5 rounded-lg border border-slate-200 text-xs"
+                    />
+                  </div>
+                </div>
+
+                {ledgerLoading ? (
+                  <div className="py-10 text-center text-xs text-slate-400">Loading transactions...</div>
+                ) : filteredMovements.length === 0 ? (
+                  <div className="py-10 text-center space-y-2">
+                    <p className="text-xs text-slate-400">No stock movements found for this item.</p>
+                    <button
+                      type="button"
+                      onClick={() => openAdjust(selectedItem, "INCREASE")}
+                      className="px-3.5 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold"
+                    >
+                      + Add Stock In
+                    </button>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-[10px] font-black uppercase text-slate-400">
+                          <th className="py-2 px-2.5 border-r border-slate-200">Date &amp; Time</th>
+                          <th className="py-2 px-2.5 border-r border-slate-200">Type</th>
+                          <th className="py-2 px-2.5 border-r border-slate-200">Invoice / Ref</th>
+                          <th className="py-2 px-2.5 border-r border-slate-200">Party</th>
+                          <th className="py-2 px-2.5 border-r border-slate-200 text-right">In (+)</th>
+                          <th className="py-2 px-2.5 border-r border-slate-200 text-right">Out (-)</th>
+                          <th className="py-2 px-2.5 border-r border-slate-200 text-right">Balance</th>
+                          <th className="py-2 px-2.5">Notes</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-xs">
+                        {filteredMovements.map((m) => {
+                          const chg = Number(m.quantityChanged || 0);
+                          const dt = new Date(m.createdAt);
+                          return (
+                            <tr key={m.id} className="even:bg-slate-50/60 hover:bg-sky-50/50 transition-colors">
+                              <td className="py-2.5 px-3 whitespace-nowrap min-w-[125px] border-r border-slate-200">
+                                <div className="font-bold text-slate-800">
+                                  {dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                                </div>
+                                <div className="text-[11px] text-slate-500">
+                                  {dt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })}
+                                </div>
+                              </td>
+                              <td className="py-2 px-2.5 font-bold text-slate-800 border-r border-slate-200">{m.movementType}</td>
+                              <td className="py-2 px-2.5 font-mono text-slate-600 border-r border-slate-200">{m.billNumber || "-"}</td>
+                              <td className="py-2 px-2.5 text-slate-700 border-r border-slate-200">{m.partyName || "-"}</td>
+                              <td className="py-2 px-2.5 text-right font-bold text-emerald-600 border-r border-slate-200">
+                                {chg > 0 ? `+${chg}` : "-"}
+                              </td>
+                              <td className="py-2 px-2.5 text-right font-bold text-rose-600 border-r border-slate-200">
+                                {chg < 0 ? `-${Math.abs(chg)}` : "-"}
+                              </td>
+                              <td className="py-2 px-2.5 text-right font-black text-slate-900 border-r border-slate-200">
+                                {m.stockAfter ?? "-"}
+                              </td>
+                              <td className="py-2 px-2.5 text-slate-500 max-w-[180px] truncate" title={m.reason || ""}>
+                                {m.reason || "-"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      )}
+
+      {/* View Item Modal */}
+      <MobileBottomSheet
+        open={Boolean(viewTarget)}
+        onClose={() => setViewTarget(null)}
+        maxWidthClass="md:max-w-[480px]"
+        title={viewTarget?.itemName || "Item Details"}
+      >
+        {viewTarget && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-2.5">
+              <div><span className="text-slate-400 block">Category</span><strong>{viewTarget.category}</strong></div>
+              <div><span className="text-slate-400 block">Metal / Tunch</span><strong>{viewTarget?.metalType || "GOLD"} • {viewTarget?.defaultTunch ?? 91.6}%</strong></div>
+              <div><span className="text-slate-400 block">SKU</span><strong>{viewTarget.sku || "-"}</strong></div>
+              <div><span className="text-slate-400 block">Barcode</span><strong>{viewTarget.barcode || "-"}</strong></div>
+              <div><span className="text-slate-400 block">Current Stock</span><strong>{viewTarget.stockQty ?? 0} {viewTarget.unit || "PCS"}</strong></div>
+              <div><span className="text-slate-400 block">Sale Price</span><strong>₹{Number(viewTarget.salePrice || 0).toLocaleString("en-IN")}</strong></div>
+            </div>
+          </div>
+        )}
+      </MobileBottomSheet>
+
+      {/* Delete Confirmation Modal */}
+      <MobileBottomSheet
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        maxWidthClass="md:max-w-[400px]"
+        title="Delete Item"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setDeleteTarget(null)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={async () => {
+                if (!deleteTarget) return;
+                setDeleting(true);
+                try {
+                  const res = await fetch(`/api/jewellery/items/${deleteTarget.id}`, { method: "DELETE" });
+                  if (res.ok) {
+                    toast.success("Item deleted");
+                    setDeleteTarget(null);
+                    if (selectedId === deleteTarget.id) setSelectedId(null);
+                    loadItems();
+                  } else {
+                    toast.error("Failed to delete item");
+                  }
+                } finally {
+                  setDeleting(false);
+                }
+              }}
+              className="px-5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold disabled:opacity-50"
+            >
+              {deleting ? "Deleting..." : "Delete"}
+            </button>
+          </>
+        }
+      >
+        <p className="text-xs text-slate-600">
+          Are you sure you want to delete <strong>{deleteTarget?.itemName}</strong>?
+        </p>
+      </MobileBottomSheet>
+
+      {/* Stock In / Stock Out Modal */}
       <MobileBottomSheet
         open={Boolean(adjustTarget)}
         onClose={() => setAdjustTarget(null)}
-        maxWidthClass="md:max-w-[460px]"
-        title="Adjust Stock"
+        maxWidthClass="md:max-w-[440px]"
+        title={adjustType === "INCREASE" ? "Stock In (Add Stock)" : "Stock Out (Remove Stock)"}
         subtitle={adjustTarget ? `${adjustTarget.itemName} (Current: ${adjustTarget.stockQty ?? 0})` : ""}
         footer={
           <>
             <button
               type="button"
               onClick={() => setAdjustTarget(null)}
-              className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600"
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold"
             >
               Cancel
             </button>
@@ -537,13 +783,8 @@ export default function JewelleryInventoryPage() {
               onClick={async () => {
                 if (!adjustTarget) return;
                 const delta = Math.max(1, Math.floor(Number(adjustQty) || 0));
-                if (!delta) {
-                  toast.error("Enter a valid quantity");
-                  return;
-                }
                 const current = Number(adjustTarget.stockQty ?? 0);
-                const nextStock =
-                  adjustType === "INCREASE" ? current + delta : Math.max(0, current - delta);
+                const nextStock = adjustType === "INCREASE" ? current + delta : Math.max(0, current - delta);
                 setSavingAdjust(true);
                 try {
                   const res = await fetch(`/api/jewellery/items/${adjustTarget.id}`, {
@@ -555,69 +796,35 @@ export default function JewelleryInventoryPage() {
                     }),
                   });
                   if (res.ok) {
-                    toast.success("Stock adjusted & recorded in history");
+                    toast.success("Stock updated");
                     setAdjustTarget(null);
                     loadItems();
+                    if (selectedId === adjustTarget.id) loadLedger(adjustTarget.id);
                   } else {
-                    toast.error("Failed to adjust stock");
+                    toast.error("Failed to update stock");
                   }
-                } catch {
-                  toast.error("Network error");
                 } finally {
                   setSavingAdjust(false);
                 }
               }}
-              className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
+              className="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold disabled:opacity-50"
             >
-              {savingAdjust ? "Saving..." : "Save Adjustment"}
+              {savingAdjust ? "Saving..." : "Save"}
             </button>
           </>
         }
       >
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setAdjustType("INCREASE");
-                setAdjustReason("Opening Stock");
-              }}
-              className={`py-2 rounded-xl text-xs font-bold border ${
-                adjustType === "INCREASE"
-                  ? "bg-emerald-50 border-emerald-500 text-emerald-700"
-                  : "bg-white border-slate-200 text-slate-600"
-              }`}
-            >
-              + Increase Stock
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAdjustType("DECREASE");
-                setAdjustReason("Damage / Broken");
-              }}
-              className={`py-2 rounded-xl text-xs font-bold border ${
-                adjustType === "DECREASE"
-                  ? "bg-rose-50 border-rose-500 text-rose-700"
-                  : "bg-white border-slate-200 text-slate-600"
-              }`}
-            >
-              - Decrease Stock
-            </button>
-          </div>
-
           <div>
             <label className="block text-[11px] font-bold text-slate-500 mb-1">Quantity</label>
             <input
               type="number"
               min="1"
-              step="1"
               value={adjustQty}
               onChange={(e) => setAdjustQty(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono"
             />
           </div>
-
           <div>
             <label className="block text-[11px] font-bold text-slate-500 mb-1">Reason</label>
             <select
@@ -647,12 +854,11 @@ export default function JewelleryInventoryPage() {
               )}
             </select>
           </div>
-
           <div>
-            <label className="block text-[11px] font-bold text-slate-500 mb-1">Remarks (Optional)</label>
+            <label className="block text-[11px] font-bold text-slate-500 mb-1">Notes (Optional)</label>
             <input
               type="text"
-              placeholder="Optional notes..."
+              placeholder="Optional remarks..."
               value={adjustRemarks}
               onChange={(e) => setAdjustRemarks(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
@@ -660,6 +866,113 @@ export default function JewelleryInventoryPage() {
           </div>
         </div>
       </MobileBottomSheet>
+
+      {/* Filter Products by Category Modal */}
+      <MobileBottomSheet
+        open={filterModalOpen}
+        onClose={() => setFilterModalOpen(false)}
+        maxWidthClass="md:max-w-[420px]"
+        title="Filter Products"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftCategories([]);
+                setSelectedCategories([]);
+                setFilterModalOpen(false);
+              }}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCategories(draftCategories);
+                setFilterModalOpen(false);
+              }}
+              className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
+            >
+              Apply Filters
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div className="relative">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search category..."
+              value={catFilterSearch}
+              onChange={(e) => setCatFilterSearch(e.target.value)}
+              className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-xl">
+            <label className="px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer hover:bg-slate-50 text-xs font-bold text-slate-800">
+              <input
+                type="checkbox"
+                checked={draftCategories.length === 0}
+                onChange={() => setDraftCategories([])}
+              />
+              <span>All Categories</span>
+            </label>
+            {categoriesList
+              .filter((c) => String(c.name || "").toLowerCase().includes(catFilterSearch.trim().toLowerCase()))
+              .map((c) => {
+                const checked = draftCategories.includes(c.name);
+                return (
+                  <label
+                    key={c.id}
+                    className="px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => {
+                        setDraftCategories((prev) =>
+                          e.target.checked ? [...prev, c.name] : prev.filter((x) => x !== c.name)
+                        );
+                      }}
+                    />
+                    <span>{c.name}</span>
+                  </label>
+                );
+              })}
+            {categoriesList.filter((c) =>
+              String(c.name || "").toLowerCase().includes(catFilterSearch.trim().toLowerCase())
+            ).length === 0 && (
+              <div className="py-4 text-center text-xs text-slate-400">No matching category found.</div>
+            )}
+          </div>
+        </div>
+      </MobileBottomSheet>
+
+      {/* Portal Barcode Print */}
+      {labelItem && typeof document !== "undefined" && createPortal(
+        <div id="jewellery-barcode-print-root" className="hidden print:flex flex-col items-center justify-center w-[50mm] h-[25mm] px-2.5 py-1 box-border text-center font-mono bg-white overflow-hidden">
+          <style>{`
+            @media print {
+              @page { size: 50mm 25mm; margin: 0; }
+              html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+              body > *:not(#jewellery-barcode-print-root) { display: none !important; }
+              #jewellery-barcode-print-root { display: flex !important; }
+            }
+          `}</style>
+          <div className="text-[10px] font-black leading-tight truncate w-full">{labelItem.itemName}</div>
+          <div className="text-[8px] leading-tight mb-0.5">
+            {labelItem?.metalType || "GOLD"} • Tunch {labelItem?.defaultTunch ?? 91.6}%
+          </div>
+          <BarcodeSvg value={labelItem.barcode || labelItem.sku || labelItem.id.slice(-6)} />
+          <div className="text-[9px] font-bold tracking-wider leading-tight mt-0.5">
+            {labelItem.barcode || labelItem.sku || labelItem.id.slice(-6)}
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

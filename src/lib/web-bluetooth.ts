@@ -3188,3 +3188,22 @@ export async function disconnectPrinter(clearSavedId: boolean = false, targetSlo
         console.error("Failed to disconnect printer:", err);
     }
 }
+
+
+export async function sendRawBluetoothBytes(bytes: Uint8Array, slot: PrinterSlot = 'bill'): Promise<void> {
+    const ok = await ensurePrinterConnected(false, slot);
+    if (!ok) throw new Error("Bluetooth printer is not connected.");
+    const activeState = printerSlots[slot];
+    const targetChar = activeState?.char;
+    if (!targetChar) throw new Error("Bluetooth printer characteristic not ready.");
+
+    const chunkSize = 180;
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+        const slice = bytes.slice(offset, offset + chunkSize);
+        if (targetChar.writeValueWithoutResponse && targetChar.properties?.writeWithoutResponse) {
+            await targetChar.writeValueWithoutResponse(slice);
+        } else {
+            await targetChar.writeValue(slice);
+        }
+    }
+}
