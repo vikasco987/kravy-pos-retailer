@@ -317,11 +317,36 @@ export async function GET(req: NextRequest) {
       takeVal = Number(limitStr);
     }
 
-    const parties = await prisma.party.findMany({
-      where: whereClause,
-      orderBy: { createdAt: "desc" },
-      ...(takeVal !== undefined && { take: takeVal })
-    });
+    const [parties, unpaidJewellery] = await Promise.all([
+      prisma.party.findMany({
+        where: whereClause,
+        orderBy: { createdAt: "desc" },
+        ...(takeVal !== undefined && { take: takeVal }),
+      }),
+      prisma.jewelleryEstimate.findMany({
+        where: {
+          userId: effectiveId,
+          isFinalBill: true,
+          remainingDue: { gt: 0 },
+        },
+        select: {
+          customerPhone: true,
+          customerName: true,
+          remainingDue: true,
+        },
+      }),
+    ]);
+
+    const dueByPhone = new Map<string, number>();
+    const dueByName = new Map<string, number>();
+    for (const j of unpaidJewellery) {
+      const due = Number(j.remainingDue || 0);
+      if (due <= 0) continue;
+      const pKey = String(j.customerPhone || "").replace(/\D/g, "").slice(-10);
+      if (pKey) dueByPhone.set(pKey, (dueByPhone.get(pKey) || 0) + due);
+      const nKey = String(j.customerName || "").trim().toLowerCase();
+      if (nKey) dueByName.set(nKey, (dueByName.get(nKey) || 0) + due);
+    }
     
     // Check permission to view customer phone
     let canViewPhone = true;
@@ -330,13 +355,17 @@ export async function GET(req: NextRequest) {
     }
 
     const modifiedParties = parties.map(party => {
-      if (!canViewPhone) {
-        return {
-          ...party,
-          phone: "" // explicitly removing the phone number from the response
-        };
-      }
-      return party;
+      const pKey = String(party.phone || "").replace(/\D/g, "").slice(-10);
+      const nKey = String(party.name || "").trim().toLowerCase();
+      const jewelleryDue = (pKey ? dueByPhone.get(pKey) : 0) || (nKey ? dueByName.get(nKey) : 0) || 0;
+      const baseWallet = Number(party.walletBalance || 0);
+      const effectiveWallet = jewelleryDue > 0 && baseWallet >= 0 ? baseWallet - jewelleryDue : baseWallet;
+      return {
+        ...party,
+        phone: canViewPhone ? party.phone : "",
+        jewelleryDue,
+        walletBalance: effectiveWallet,
+      };
     });
 
     return NextResponse.json(modifiedParties, { status: 200 });
