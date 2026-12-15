@@ -79,9 +79,10 @@ function buildJewelleryEscPos(data: JewelleryBtPrintPayload): Uint8Array {
   if (cfg.showBusinessName || cfg.showBusinessAddress || cfg.showMobile || cfg.showDocumentTitle) {
     pushBytes(ESC, 0x61, 1);
     if (cfg.showBusinessName) {
+      const nameStr = (data.shopName || "JEWELLERY STORE").toUpperCase();
       pushBytes(ESC, 0x45, 1);
-      pushBytes(GS, 0x21, 0x11);
-      pushText((data.shopName || "JEWELLERY STORE").toUpperCase());
+      pushBytes(GS, 0x21, nameStr.length <= 20 ? 0x11 : 0x01);
+      pushText(nameStr);
       pushBytes(GS, 0x21, 0x00);
       pushBytes(ESC, 0x45, 0);
       pushBytes(ESC, 0x61, 1);
@@ -187,18 +188,23 @@ function buildJewelleryEscPos(data: JewelleryBtPrintPayload): Uint8Array {
   if (cfg.showRemainingBaki) {
     pushText(dsep);
     pushBytes(ESC, 0x45, 1);
-    pushText("REMAINING BAKI:");
-    pushText(padLine("Gold Baki:", `${data.bakiGold.toFixed(3)} g`, width));
-    pushText(padLine("Silver Baki:", `${data.bakiSilver.toFixed(3)} g`, width));
-    pushText(padLine("Cash Baki:", `Rs.${data.bakiCash.toFixed(2)}`, width));
+    pushText("REMAINING BAKI BREAKDOWN");
+    pushBytes(ESC, 0x45, 0);
+    pushText(padLine(`Gold Outstanding (${data.bakiGold.toFixed(3)}g):`, `${data.bakiGold.toFixed(3)}g`, width));
+    pushText(padLine(`Silver Outstanding (${data.bakiSilver.toFixed(3)}g):`, `${data.bakiSilver.toFixed(3)}g`, width));
+    pushText(padLine("Labour / Cash Outstanding:", `Rs.${data.bakiCash.toFixed(2)}`, width));
+    pushBytes(ESC, 0x45, 1);
+    pushText(padLine("Total Outstanding Amount:", `Rs.${data.bakiCash.toFixed(2)}`, width));
     pushBytes(ESC, 0x45, 0);
   }
 
-  if (cfg.showPaymentDetails && data.isFinalBill && (data.paidAmount || 0) > 0) {
+  if (cfg.showPaymentDetails) {
     pushText(sep);
-    pushText(padLine("Paid:", `Rs.${(data.paidAmount || 0).toFixed(2)}`, width));
-    pushText(padLine("Due:", `Rs.${(data.remainingDue || 0).toFixed(2)}`, width));
-    pushText(`Status: ${data.paymentStatus || "PAID"}`);
+    pushText(padLine("Paid Amount:", `Rs.${(data.paidAmount || 0).toFixed(2)}`, width));
+    const statusLabel = data.paymentStatus || ((data.remainingDue || 0) > 0 ? "UNPAID" : "PAID");
+    pushBytes(ESC, 0x45, 1);
+    pushText(padLine(`Current Invoice Due (${statusLabel}):`, `Rs.${(data.remainingDue || 0).toFixed(2)}`, width));
+    pushBytes(ESC, 0x45, 0);
   }
 
   if (cfg.showThankYou) {
