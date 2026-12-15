@@ -10,27 +10,66 @@ export default async function UnpaidDuesReportPage() {
   if (!effectiveId) redirect("/auth/custom");
 
   // Fetch all active unpaid/pending bills
-  const unpaidBills = await prisma.billManager.findMany({
-    where: {
-      clerkUserId: effectiveId,
-      isDeleted: false,
-      paymentStatus: { notIn: ["PAID", "Paid", "CANCELLED", "Cancelled"] },
-    },
-    select: {
-      id: true,
-      billNumber: true,
-      customerName: true,
-      customerPhone: true,
-      total: true,
-      amountPaid: true,
-      balanceDue: true,
-      paymentStatus: true,
-      paymentMode: true,
-      createdAt: true,
-      tableName: true,
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  const [retailerUnpaidBills, jewelleryUnpaidBills] = await Promise.all([
+    prisma.billManager.findMany({
+      where: {
+        clerkUserId: effectiveId,
+        isDeleted: false,
+        paymentStatus: { notIn: ["PAID", "Paid", "CANCELLED", "Cancelled"] },
+      },
+      select: {
+        id: true,
+        billNumber: true,
+        customerName: true,
+        customerPhone: true,
+        total: true,
+        amountPaid: true,
+        balanceDue: true,
+        paymentStatus: true,
+        paymentMode: true,
+        createdAt: true,
+        tableName: true,
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.jewelleryEstimate.findMany({
+      where: {
+        userId: effectiveId,
+        isFinalBill: true,
+        remainingDue: { gt: 0 },
+      },
+      select: {
+        id: true,
+        billNumber: true,
+        customerName: true,
+        customerPhone: true,
+        netPayableAmount: true,
+        paidAmount: true,
+        remainingDue: true,
+        paymentStatus: true,
+        paymentMode: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+
+  const unpaidBills = [
+    ...retailerUnpaidBills,
+    ...jewelleryUnpaidBills.map((j) => ({
+      id: j.id,
+      billNumber: j.billNumber,
+      customerName: j.customerName || "Walk-in Customer",
+      customerPhone: j.customerPhone || null,
+      total: Number(j.netPayableAmount || 0),
+      amountPaid: Number(j.paidAmount || 0),
+      balanceDue: Number(j.remainingDue || 0),
+      paymentStatus: j.paymentStatus || "UNPAID",
+      paymentMode: j.paymentMode || "CASH",
+      createdAt: j.createdAt,
+      tableName: "Jewellery",
+    })),
+  ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   // Fetch profile for business name
   const profile = await prisma.businessProfile.findFirst({

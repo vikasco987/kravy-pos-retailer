@@ -551,7 +551,8 @@ function SidebarItem({ item, index, isActive, collapsed, isDark, pathname }: any
 }
 
 export default function Sidebar({ profile, isMobile = false, onClose }: { profile?: any; isMobile?: boolean; onClose?: () => void }) {
-  const { collapsed, setCollapsed } = useSidebar();
+  const { collapsed: contextCollapsed, setCollapsed } = useSidebar();
+  const collapsed = isMobile ? false : contextCollapsed;
   const pathname = usePathname();
   const prevPathRef = useRef(pathname);
 

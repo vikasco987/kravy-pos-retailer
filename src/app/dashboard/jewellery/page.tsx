@@ -487,7 +487,12 @@ export default function JewelleryEstimatePage() {
 
   const attemptFinalBillPrint = async (estimateObj: any): Promise<{ status: "SUCCESS" | "FAILED" | "SKIPPED"; error?: string }> => {
     const savedPrintCfg = loadJewelleryPrintSettings();
-    const btWidth = savedPrintCfg?.defaultPaperSize === "80mm" || paperSize === "80mm" ? "80mm" : "58mm";
+    const btWidth =
+      savedPrintCfg?.defaultPaperSize === "80mm" ||
+      savedPrintCfg?.defaultPaperSize === "3inch" ||
+      paperSize === "80mm"
+        ? "80mm"
+        : "58mm";
     if (!isPrinterConnected("bill")) {
       return {
         status: "FAILED",
@@ -718,20 +723,32 @@ export default function JewelleryEstimatePage() {
       } else if (showLowStockWarning && avail <= Number(match.lowStockThreshold ?? 5)) {
         toast.warning(`Low Stock — Only ${avail} units remaining (${match.itemName})`);
       }
-      setItems((prev) => [
-        ...prev,
-        {
+      setItems((prev) => {
+        const existingIdx = prev.findIndex(
+          (it) => it.itemName.trim().toLowerCase() === String(match.itemName || "").trim().toLowerCase()
+        );
+        if (existingIdx >= 0) {
+          return prev.map((it, idx) =>
+            idx === existingIdx ? { ...it, qty: (Number((it as any).qty) || 1) + 1 } : it
+          );
+        }
+        const newRow = {
           itemName: match.itemName || "Unnamed Item",
-          metalType: match.metalType === "SILVER" ? "SILVER" : "GOLD",
-          grossWeight: 0,
-          lessWeight: 0,
+          metalType: (match.metalType === "SILVER" ? "SILVER" : "GOLD") as "GOLD" | "SILVER",
+          qty: 1,
+          grossWeight: Number(match.grossWeight ?? 0),
+          lessWeight: Number(match.lessWeight ?? 0),
           tunch: Number(match.defaultTunch ?? 91.6),
           labourType: match.defaultLabourType || "PER_GRAM",
           labourRate: Number(match.defaultLabourRate ?? 0),
           labCharge: 0,
           customAmount: 0,
-        },
-      ]);
+        };
+        if (prev.length === 1 && !prev[0].itemName.trim() && Number(prev[0].grossWeight || 0) === 0) {
+          return [newRow];
+        }
+        return [...prev, newRow];
+      });
       toast.success(`Added ${match.itemName} (${code})`);
       setBarcodeInput("");
     } catch {
