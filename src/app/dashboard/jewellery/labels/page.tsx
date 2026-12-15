@@ -16,6 +16,7 @@ import {
   LabelPrintConfig,
   LabelPosition,
   computeLabelOriginMm,
+  computeRollLayout,
   loadLabelConfig,
   saveLabelConfig,
   printBluetoothLabels,
@@ -140,28 +141,50 @@ export default function BluetoothLabelPrintPage() {
   const selectedItems = items.filter((it) => (selectedMap[it.id] || 0) > 0);
 
   const handlePrintBatch = async () => {
+    console.log("[LabelPrint] 1. Print button clicked", { selectedCount: selectedItems.length });
     if (selectedItems.length === 0) {
       toast.error("Select at least one product to print labels");
       return;
     }
     setPrinting(true);
     try {
-      await printBluetoothLabels(
-        selectedItems.map((it) => ({
-          itemName: it.itemName,
-          sku: it.sku,
-          barcode: it.barcode,
-          price: it.salePrice,
-          metalType: it.metalType,
-          defaultTunch: it.defaultTunch,
-          copies: selectedMap[it.id] || 1,
-        })),
-        cfg
-      );
+      console.log("[LabelPrint] 2. Checking printer connection...");
+      if (!isPrinterConnected("bill")) {
+        const connected = await ensurePrinterConnected(true, "bill");
+        if (!connected) {
+          throw new Error("Printer is not connected. Please select your PeriPeri printer in the Bluetooth popup.");
+        }
+        setConnected(true);
+        setPrinterName(getConnectedPrinterName("bill"));
+      }
+      console.log("[LabelPrint] 3. Submitting label print job...", {
+        items: selectedItems.map((i) => ({ name: i.itemName, barcode: i.barcode, sku: i.sku, copies: selectedMap[i.id] || 1 })),
+        cfg: { widthMm: cfg.widthMm, heightMm: cfg.heightMm, columns: cfg.columns, commandMode: cfg.commandMode },
+      });
+      await Promise.race([
+        printBluetoothLabels(
+          selectedItems.map((it) => ({
+            itemName: it.itemName,
+            sku: it.sku,
+            barcode: it.barcode,
+            price: it.salePrice,
+            metalType: it.metalType,
+            defaultTunch: it.defaultTunch,
+            copies: selectedMap[it.id] || 1,
+          })),
+          cfg
+        ),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Print timed out. Please reconnect the PeriPeri printer and try again.")), 15000)
+        ),
+      ]);
+      console.log("[LabelPrint] 4. Print job submitted successfully");
       toast.success(`Printed labels for ${selectedItems.length} product(s)`);
     } catch (err: any) {
+      console.error("[LabelPrint] Print error:", err);
       toast.error(err?.message || "Bluetooth label print failed");
     } finally {
+      console.log("[LabelPrint] 5. Resetting printing state");
       setPrinting(false);
     }
   };
@@ -461,30 +484,6 @@ export default function BluetoothLabelPrintPage() {
           </div>
 
           <div
-            onMouseMove={(e) => {
-              if (!draggingId || !dragStart) return;
-              const pxPerMm = Math.min(6.5, 440 / Math.max(10, cfg.widthMm)) * zoom;
-              const dxMm = (e.clientX - dragStart.x) / pxPerMm;
-              const dyMm = (e.clientY - dragStart.y) / pxPerMm;
-              setElements((prev) =>
-                prev.map((el) =>
-                  el.id === draggingId
-                    ? {
-                        ...el,
-                        xMm: Math.max(0, Math.min(cfg.widthMm - 4, +(dragStart.elX + dxMm).toFixed(1))),
-                        yMm: Math.max(0, Math.min(cfg.heightMm - 4, +(dragStart.elY + dyMm).toFixed(1))),
-                      }
-                    : el
-                )
-              );
-            }}
-            onMouseUp={() => {
-              if (draggingId) {
-                commitElements(elements);
-                setDraggingId(null);
-                setDragStart(null);
-              }
-            }}
             style={{
               backgroundImage: "radial-gradient(#cbd5e1 1px, transparent 1px)",
               backgroundSize: "14px 14px",
@@ -494,13 +493,17 @@ export default function BluetoothLabelPrintPage() {
             <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 bg-white/90 px-2.5 py-1 rounded-full border border-slate-200 shadow-xs">
               <span>Roll {cfg.rollWidthMm}×{cfg.rollHeightMm}mm</span>
               <span>•</span>
-              <span className="text-blue-600 font-bold">Label {cfg.widthMm}×{cfg.heightMm}mm</span>
+              <span className="text-blue-600 font-bold">
+                Label {cfg.widthMm}×{cfg.heightMm}mm ({computeRollLayout(cfg).columns} col{computeRollLayout(cfg).columns > 1 ? "s" : ""})
+              </span>
             </div>
             {(() => {
-              const pxPerMm = Math.min(6.5, 440 / Math.max(10, cfg.widthMm)) * zoom;
+              const layout = computeRollLayout(cfg);
+              const pxPerMm = Math.min(6.5, 440 / Math.max(10, layout.totalUsedWidthMm || cfg.widthMm)) * zoom;
               const lw = cfg.widthMm * pxPerMm;
               const lh = cfg.heightMm * pxPerMm;
               return (
+                <div className="flex items-start" style={{ gap: `${layout.hGap * pxPerMm}px` }}>
                 <div
                   style={{ width: `${lw}px`, height: `${lh}px` }}
                   className="relative bg-white border-2 border-dashed border-blue-400 rounded-md shadow-sm overflow-hidden shrink-0"
@@ -520,11 +523,9 @@ export default function BluetoothLabelPrintPage() {
                     return (
                       <div
                         key={el.id}
-                        onMouseDown={(e) => {
+                        onClick={(e) => {
                           e.stopPropagation();
                           setSelectedElId(el.id);
-                          setDraggingId(el.id);
-                          setDragStart({ x: e.clientX, y: e.clientY, elX: el.xMm, elY: el.yMm });
                         }}
                         style={{
                           left: `${el.xMm * pxPerMm}px`,
@@ -534,7 +535,7 @@ export default function BluetoothLabelPrintPage() {
                           fontSize: `${Math.max(8, el.fontSize * 5.5 * zoom)}px`,
                           textAlign: el.align,
                         }}
-                        className={`absolute cursor-move px-1 flex items-center font-mono leading-tight ${
+                        className={`absolute cursor-pointer px-1 flex items-center font-mono leading-tight ${
                           el.bold ? "font-black" : "font-semibold"
                         } ${isSel ? "ring-1 ring-blue-600 bg-blue-50/40" : "hover:ring-1 hover:ring-slate-300"}`}
                       >
@@ -563,6 +564,16 @@ export default function BluetoothLabelPrintPage() {
                       </div>
                     );
                   })}
+                </div>
+                {Array.from({ length: Math.max(0, layout.columns - 1) }).map((_, colIdx) => (
+                  <div
+                    key={colIdx}
+                    style={{ width: `${lw}px`, height: `${lh}px` }}
+                    className="relative bg-white/80 border border-dashed border-slate-300 rounded-md shadow-xs overflow-hidden shrink-0 flex items-center justify-center text-[10px] font-bold text-slate-400"
+                  >
+                    Col {colIdx + 2} (Next Label)
+                  </div>
+                ))}
                 </div>
               );
             })()}
