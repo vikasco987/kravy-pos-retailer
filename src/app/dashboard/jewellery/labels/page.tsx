@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Bluetooth, Printer, CheckCircle2, RefreshCw, Tag, Power } from "lucide-react";
+import { Bluetooth, Printer, Tag, Power, ZoomIn, ZoomOut, Undo2, Redo2, Eye, EyeOff, RotateCcw, Plus, Copy, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   ensurePrinterConnected,
@@ -11,7 +11,11 @@ import {
 } from "@/lib/web-bluetooth";
 import {
   DEFAULT_LABEL_CONFIG,
+  DEFAULT_LABEL_ELEMENTS,
+  LabelElement,
   LabelPrintConfig,
+  LabelPosition,
+  computeLabelOriginMm,
   loadLabelConfig,
   saveLabelConfig,
   printBluetoothLabels,
@@ -31,24 +35,86 @@ export default function BluetoothLabelPrintPage() {
   const [printing, setPrinting] = useState(false);
 
   const [cfg, setCfg] = useState<LabelPrintConfig>(DEFAULT_LABEL_CONFIG);
+  const [elements, setElements] = useState<LabelElement[]>(DEFAULT_LABEL_ELEMENTS);
+  const [selectedElId, setSelectedElId] = useState<string>("el_name");
+  const [zoom, setZoom] = useState<number>(1);
+  const [history, setHistory] = useState<LabelElement[][]>([]);
+  const [redoStack, setRedoStack] = useState<LabelElement[][]>([]);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragStart, setDragStart] = useState<{ x: number; y: number; elX: number; elY: number } | null>(null);
   const [items, setItems] = useState<any[]>([]);
   const [selectedMap, setSelectedMap] = useState<Record<string, number>>({});
 
   useEffect(() => {
-    setCfg(loadLabelConfig());
+    const loaded = loadLabelConfig();
+    setCfg(loaded);
+    if (loaded.elements && loaded.elements.length > 0) {
+      setElements(loaded.elements);
+    }
     setConnected(isPrinterConnected("bill"));
     setPrinterName(getConnectedPrinterName("bill"));
-    fetch("/api/jewellery/items")
+    const isRetailer = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mode") === "retailer";
+    fetch(isRetailer ? "/api/items" : "/api/jewellery/items")
       .then((r) => (r.ok ? r.json() : []))
-      .then((d) => setItems(Array.isArray(d) ? d : []))
+      .then((d) => {
+        const list = Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : [];
+        if (isRetailer) {
+          setItems(
+            list.map((it: any) => ({
+              ...it,
+              itemName: it.name || it.itemName || "Item",
+              barcode: it.barcode || it.itemCode || it.code || it.sku || it.id?.slice(-8) || "",
+              sku: it.sku || it.itemCode || it.code || "",
+              salePrice: it.sellingPrice ?? it.price ?? 0,
+              metalType: "",
+              defaultTunch: null,
+            }))
+          );
+        } else {
+          setItems(list);
+        }
+      })
       .catch(() => {});
   }, []);
 
   const updateCfg = (patch: Partial<LabelPrintConfig>) => {
-    const next = { ...cfg, ...patch };
+    const next = { ...cfg, ...patch, elements };
     setCfg(next);
     saveLabelConfig(next);
   };
+
+  const commitElements = (nextEls: LabelElement[]) => {
+    setHistory((h) => [...h.slice(-15), elements]);
+    setRedoStack([]);
+    setElements(nextEls);
+    const nextCfg = { ...cfg, elements: nextEls };
+    setCfg(nextCfg);
+    saveLabelConfig(nextCfg);
+  };
+
+  const handleUndo = () => {
+    if (history.length === 0) return;
+    const prev = history[history.length - 1];
+    setRedoStack((r) => [...r, elements]);
+    setHistory((h) => h.slice(0, -1));
+    setElements(prev);
+    const nextCfg = { ...cfg, elements: prev };
+    setCfg(nextCfg);
+    saveLabelConfig(nextCfg);
+  };
+
+  const handleRedo = () => {
+    if (redoStack.length === 0) return;
+    const next = redoStack[redoStack.length - 1];
+    setHistory((h) => [...h, elements]);
+    setRedoStack((r) => r.slice(0, -1));
+    setElements(next);
+    const nextCfg = { ...cfg, elements: next };
+    setCfg(nextCfg);
+    saveLabelConfig(nextCfg);
+  };
+
+  const selectedEl = elements.find((e) => e.id === selectedElId) || null;
 
   const handleConnect = async () => {
     setConnecting(true);
@@ -155,7 +221,7 @@ export default function BluetoothLabelPrintPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-[310px_1fr_260px] gap-4">
         {/* Left: Size & Fields Config */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
           <h2 className="text-xs font-black uppercase tracking-wider text-slate-700">1. Label Size &amp; Mode</h2>
@@ -177,6 +243,12 @@ export default function BluetoothLabelPrintPage() {
               );
             })}
           </div>
+
+          {(cfg.widthMm > cfg.rollWidthMm || cfg.heightMm > cfg.rollHeightMm) && (
+            <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
+              Label size ({cfg.widthMm}×{cfg.heightMm}mm) exceeds Roll size ({cfg.rollWidthMm}×{cfg.rollHeightMm}mm).
+            </div>
+          )}
 
           <div className="grid grid-cols-3 gap-2">
             <div>
@@ -207,6 +279,70 @@ export default function BluetoothLabelPrintPage() {
                 <option value="TSPL">TSPL (Label)</option>
                 <option value="ESCPOS">ESC/POS</option>
               </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
+            <div>
+              <label className="text-[10px] font-bold text-slate-500 block mb-1">Roll Width (mm)</label>
+              <input
+                type="number"
+                value={cfg.rollWidthMm}
+                onChange={(e) => updateCfg({ rollWidthMm: Math.max(10, Number(e.target.value) || 50) })}
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-slate-500 block mb-1">Roll Height (mm)</label>
+              <input
+                type="number"
+                value={cfg.rollHeightMm}
+                onChange={(e) => updateCfg({ rollHeightMm: Math.max(10, Number(e.target.value) || 50) })}
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+              />
+            </div>
+          </div>
+
+          {(cfg.widthMm > cfg.rollWidthMm || cfg.heightMm > cfg.rollHeightMm) && (
+            <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
+              Label size ({cfg.widthMm}×{cfg.heightMm}mm) exceeds Roll size ({cfg.rollWidthMm}×{cfg.rollHeightMm}mm).
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="text-[10px] font-bold text-slate-500 block mb-1">Position</label>
+              <select
+                value={cfg.position}
+                onChange={(e) => updateCfg({ position: e.target.value as LabelPosition })}
+                className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold"
+              >
+                <option value="TOP_LEFT">Top Left</option>
+                <option value="TOP_CENTER">Top Center</option>
+                <option value="TOP_RIGHT">Top Right</option>
+                <option value="CENTER">Center</option>
+                <option value="BOTTOM_LEFT">Bottom Left</option>
+                <option value="BOTTOM_CENTER">Bottom Center</option>
+                <option value="BOTTOM_RIGHT">Bottom Right</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-slate-500 block mb-1">X Offset (mm)</label>
+              <input
+                type="number"
+                value={cfg.offsetXMm}
+                onChange={(e) => updateCfg({ offsetXMm: Number(e.target.value) || 0 })}
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-slate-500 block mb-1">Y Offset (mm)</label>
+              <input
+                type="number"
+                value={cfg.offsetYMm}
+                onChange={(e) => updateCfg({ offsetYMm: Number(e.target.value) || 0 })}
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+              />
             </div>
           </div>
 
@@ -245,38 +381,286 @@ export default function BluetoothLabelPrintPage() {
           </div>
         </div>
 
-        {/* Middle: Live Label Preview */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between space-y-4">
-          <h2 className="text-xs font-black uppercase tracking-wider text-slate-700">3. Live Label Preview</h2>
-
-          <div className="flex-1 flex items-center justify-center bg-slate-100 rounded-xl p-6">
-            <div
-              style={{
-                width: `${Math.min(280, cfg.widthMm * 4.2)}px`,
-                minHeight: `${Math.min(180, cfg.heightMm * 4.2)}px`,
-              }}
-              className="bg-white border-2 border-dashed border-slate-300 rounded-lg p-3 flex flex-col justify-center text-center shadow-xs space-y-1 font-mono"
-            >
-              {cfg.showName && <div className="text-xs font-black text-slate-900 truncate">{previewItem.itemName}</div>}
-              {cfg.showPurity && (
-                <div className="text-[10px] text-slate-600">
-                  {previewItem.metalType || "GOLD"} • Tunch {previewItem.defaultTunch ?? 91.6}%
-                </div>
-              )}
-              {cfg.showPrice && Number(previewItem.salePrice || 0) > 0 && (
-                <div className="text-xs font-black text-slate-900">
-                  ₹{Number(previewItem.salePrice).toLocaleString("en-IN")}
-                </div>
-              )}
-              {cfg.showBarcode && (
-                <div className="py-1">
-                  <div className="h-6 bg-repeating-linear-gradient(90deg,#000_0,#000_2px,#fff_2px,#fff_4px) border-y border-slate-900/20" />
-                  <div className="text-[9px] font-bold mt-0.5">{previewItem.barcode || previewItem.sku || "JWL001"}</div>
-                </div>
-              )}
-              {cfg.customText && <div className="text-[9px] text-slate-500">{cfg.customText}</div>}
+        {/* Middle: Interactive Drag & Drop Label Designer */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 shrink-0">3. Drag &amp; Drop Designer</h2>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const nextY = Math.min(cfg.heightMm - 8, (elements.filter((e) => e.visible).length * 7) % Math.max(12, cfg.heightMm));
+                  const newEl: LabelElement = {
+                    id: `el_bc_${Date.now()}`,
+                    type: "BARCODE",
+                    label: `Barcode ${elements.filter((e) => e.type === "BARCODE").length + 1}`,
+                    xMm: 2,
+                    yMm: nextY,
+                    wMm: Math.max(20, cfg.widthMm - 4),
+                    hMm: 8,
+                    fontSize: 2,
+                    bold: false,
+                    align: "left",
+                    visible: true,
+                  };
+                  commitElements([...elements, newEl]);
+                  setSelectedElId(newEl.id);
+                }}
+                className="px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-[11px] font-bold flex items-center gap-1"
+              >
+                <Plus size={12} /> Barcode
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const newEl: LabelElement = {
+                    id: `el_qr_${Date.now()}`,
+                    type: "QR",
+                    label: `QR ${elements.filter((e) => e.type === "QR").length + 1}`,
+                    xMm: Math.max(2, cfg.widthMm - 16),
+                    yMm: 2,
+                    wMm: 14,
+                    hMm: 14,
+                    fontSize: 2,
+                    bold: false,
+                    align: "center",
+                    visible: true,
+                  };
+                  commitElements([...elements, newEl]);
+                  setSelectedElId(newEl.id);
+                }}
+                className="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 text-[11px] font-bold flex items-center gap-1"
+              >
+                <Plus size={12} /> QR
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  commitElements(DEFAULT_LABEL_ELEMENTS);
+                  setZoom(1);
+                  toast.success("Reset to original layout");
+                }}
+                className="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-50 flex items-center gap-1"
+                title="Reset to Original"
+              >
+                <RotateCcw size={12} /> Reset
+              </button>
+              <button type="button" onClick={handleUndo} disabled={history.length === 0} className="p-1.5 rounded-lg border border-slate-200 text-slate-600 disabled:opacity-30" title="Undo">
+                <Undo2 size={13} />
+              </button>
+              <button type="button" onClick={handleRedo} disabled={redoStack.length === 0} className="p-1.5 rounded-lg border border-slate-200 text-slate-600 disabled:opacity-30" title="Redo">
+                <Redo2 size={13} />
+              </button>
+              <button type="button" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))} className="p-1.5 rounded-lg border border-slate-200 text-slate-600" title="Zoom Out">
+                <ZoomOut size={13} />
+              </button>
+              <button type="button" onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.15).toFixed(2)))} className="p-1.5 rounded-lg border border-slate-200 text-slate-600" title="Zoom In">
+                <ZoomIn size={13} />
+              </button>
             </div>
           </div>
+
+          <div
+            onMouseMove={(e) => {
+              if (!draggingId || !dragStart) return;
+              const pxPerMm = Math.min(6.5, 440 / Math.max(10, cfg.widthMm)) * zoom;
+              const dxMm = (e.clientX - dragStart.x) / pxPerMm;
+              const dyMm = (e.clientY - dragStart.y) / pxPerMm;
+              setElements((prev) =>
+                prev.map((el) =>
+                  el.id === draggingId
+                    ? {
+                        ...el,
+                        xMm: Math.max(0, Math.min(cfg.widthMm - 4, +(dragStart.elX + dxMm).toFixed(1))),
+                        yMm: Math.max(0, Math.min(cfg.heightMm - 4, +(dragStart.elY + dyMm).toFixed(1))),
+                      }
+                    : el
+                )
+              );
+            }}
+            onMouseUp={() => {
+              if (draggingId) {
+                commitElements(elements);
+                setDraggingId(null);
+                setDragStart(null);
+              }
+            }}
+            style={{
+              backgroundImage: "radial-gradient(#cbd5e1 1px, transparent 1px)",
+              backgroundSize: "14px 14px",
+            }}
+            className="flex flex-col items-center justify-center bg-slate-50 border border-slate-200/80 rounded-xl py-10 px-4 gap-3 overflow-auto select-none"
+          >
+            <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 bg-white/90 px-2.5 py-1 rounded-full border border-slate-200 shadow-xs">
+              <span>Roll {cfg.rollWidthMm}×{cfg.rollHeightMm}mm</span>
+              <span>•</span>
+              <span className="text-blue-600 font-bold">Label {cfg.widthMm}×{cfg.heightMm}mm</span>
+            </div>
+            {(() => {
+              const pxPerMm = Math.min(6.5, 440 / Math.max(10, cfg.widthMm)) * zoom;
+              const lw = cfg.widthMm * pxPerMm;
+              const lh = cfg.heightMm * pxPerMm;
+              return (
+                <div
+                  style={{ width: `${lw}px`, height: `${lh}px` }}
+                  className="relative bg-white border-2 border-dashed border-blue-400 rounded-md shadow-sm overflow-hidden shrink-0"
+                >
+                  {elements.filter((el) => el.visible).map((el) => {
+                    const isSel = el.id === selectedElId;
+                    const textVal =
+                      el.type === "NAME"
+                        ? previewItem.itemName
+                        : el.type === "PURITY"
+                          ? `${previewItem.metalType || "GOLD"} ${previewItem.defaultTunch ?? 91.6}%`
+                          : el.type === "PRICE"
+                            ? `₹${Number(previewItem.salePrice || 0).toLocaleString("en-IN")}`
+                            : el.type === "CUSTOM"
+                              ? cfg.customText || "Custom Text"
+                              : "";
+                    return (
+                      <div
+                        key={el.id}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          setSelectedElId(el.id);
+                          setDraggingId(el.id);
+                          setDragStart({ x: e.clientX, y: e.clientY, elX: el.xMm, elY: el.yMm });
+                        }}
+                        style={{
+                          left: `${el.xMm * pxPerMm}px`,
+                          top: `${el.yMm * pxPerMm}px`,
+                          width: `${el.wMm * pxPerMm}px`,
+                          height: `${el.hMm * pxPerMm}px`,
+                          fontSize: `${Math.max(8, el.fontSize * 5.5 * zoom)}px`,
+                          textAlign: el.align,
+                        }}
+                        className={`absolute cursor-move px-1 flex items-center font-mono leading-tight ${
+                          el.bold ? "font-black" : "font-semibold"
+                        } ${isSel ? "ring-1 ring-blue-600 bg-blue-50/40" : "hover:ring-1 hover:ring-slate-300"}`}
+                      >
+                        {el.type === "BARCODE" ? (
+                          <div className="w-full h-full flex flex-col justify-center bg-white">
+                            <div
+                              className="flex-1 w-full"
+                              style={{
+                                backgroundImage:
+                                  "repeating-linear-gradient(90deg, #0f172a 0px, #0f172a 2px, transparent 2px, transparent 4px, #0f172a 4px, #0f172a 5px, transparent 5px, transparent 8px, #0f172a 8px, #0f172a 11px, transparent 11px, transparent 13px)",
+                              }}
+                            />
+                            <div className="text-[8px] leading-none pt-0.5 text-center font-mono tracking-wider text-slate-900 truncate">
+                              {previewItem.barcode || previewItem.sku || "JWL001"}
+                            </div>
+                          </div>
+                        ) : el.type === "QR" ? (
+                          <div className="w-full h-full border border-slate-900 bg-white p-0.5 flex items-center justify-center">
+                            <svg viewBox="0 0 24 24" className="w-full h-full text-slate-900" fill="currentColor">
+                              <path d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm10-2h2v2h-2v-2zm4 0h2v2h-2v-2zm-4 4h2v2h-2v-2zm4 0h2v4h-4v-2h2v-2zm-6 2h2v2h-2v-2z" />
+                            </svg>
+                          </div>
+                        ) : (
+                          <span className="truncate w-full">{textVal}</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* Selected Element Properties */}
+          {selectedEl && (
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-black text-slate-700">{selectedEl.label}</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitElements(
+                      elements.map((e) => (e.id === selectedEl.id ? { ...e, fontSize: Math.max(1, e.fontSize - 1) } : e))
+                    )
+                  }
+                  className="px-2 py-1 rounded border border-slate-200 bg-white font-bold"
+                >
+                  A-
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitElements(
+                      elements.map((e) => (e.id === selectedEl.id ? { ...e, fontSize: Math.min(4, e.fontSize + 1) } : e))
+                    )
+                  }
+                  className="px-2 py-1 rounded border border-slate-200 bg-white font-bold"
+                >
+                  A+
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitElements(elements.map((e) => (e.id === selectedEl.id ? { ...e, bold: !e.bold } : e)))
+                  }
+                  className={`px-2 py-1 rounded border font-black ${
+                    selectedEl.bold ? "bg-blue-600 text-white border-blue-600" : "bg-white border-slate-200"
+                  }`}
+                >
+                  B
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitElements(elements.map((e) => (e.id === selectedEl.id ? { ...e, visible: !e.visible } : e)))
+                  }
+                  className="p-1.5 rounded border border-slate-200 bg-white text-slate-600"
+                  title={selectedEl.visible ? "Hide" : "Show"}
+                >
+                  {selectedEl.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                </button>
+                <button
+                  type="button"
+                  title="Duplicate"
+                  onClick={() => {
+                    const copy: LabelElement = {
+                      ...selectedEl,
+                      id: `${selectedEl.id}_copy_${Date.now()}`,
+                      label: `${selectedEl.label} Copy`,
+                      yMm: Math.min(cfg.heightMm - 4, selectedEl.yMm + 8),
+                    };
+                    commitElements([...elements, copy]);
+                    setSelectedElId(copy.id);
+                  }}
+                  className="p-1.5 rounded border border-slate-200 bg-white text-slate-600"
+                >
+                  <Copy size={12} />
+                </button>
+                <button
+                  type="button"
+                  title="Delete Element"
+                  onClick={() => {
+                    const remaining = elements.filter((e) => e.id !== selectedEl.id);
+                    commitElements(remaining);
+                    setSelectedElId(remaining[0]?.id || "");
+                  }}
+                  className="p-1.5 rounded border border-rose-200 bg-rose-50 text-rose-600"
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
+              {(selectedEl.type === "BARCODE" || selectedEl.type === "QR") && (
+                <input
+                  type="text"
+                  placeholder="Custom barcode/QR value (leave blank for product code)"
+                  value={selectedEl.customValue || ""}
+                  onChange={(e) =>
+                    commitElements(
+                      elements.map((el) => (el.id === selectedEl.id ? { ...el, customValue: e.target.value } : el))
+                    )
+                  }
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-mono mt-1"
+                />
+              )}
+            </div>
+          )}
 
           <button
             type="button"

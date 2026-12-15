@@ -552,6 +552,13 @@ export default function InventoryPage() {
           >
             <RefreshCw size={14} className="shrink-0" /> REFRESH
           </button>
+          <a
+            href="/dashboard/labels?mode=retailer"
+            className="h-9 sm:h-10 px-3 sm:px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+            title="Print Barcode Labels via Bluetooth"
+          >
+            <Printer size={14} className="shrink-0" /> LABEL PRINT
+          </a>
           <button 
             disabled={isOffline || isUsingCachedSnapshot}
             onClick={async () => {
