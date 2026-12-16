@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import "./globals.css";
 import Providers from "@/components/Providers";
 import TopProgressBar from "@/components/TopProgressBar";
+import PwaRegister from "@/components/PwaRegister";
 import { Inter } from "next/font/google";
 import { Toaster } from "sonner";
 
@@ -21,6 +22,7 @@ export const metadata = {
     shortcut: "/favicon.ico",
   },
   applicationName: "KravyPOS",
+  manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -41,6 +43,7 @@ export default function RootLayout({
     <html lang="en" className={`${inter.variable} h-full`}>
       <body className="h-full" style={{ fontFamily: "var(--font-inter), system-ui, sans-serif" }}>
         <Providers>
+          <PwaRegister />
           <Suspense fallback={null}>
             <TopProgressBar />
           </Suspense>
