@@ -16,6 +16,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   ExternalLink,
+  Trash2,
 } from "lucide-react";
 
 type FilterKind = "ALL" | "GOLD_BAKI" | "SILVER_BAKI" | "CASH_BAKI" | "SETTLED";
@@ -30,6 +31,9 @@ export default function JewelleryPartiesPage() {
 
   // Add Customer Modal
   const [showAdd, setShowAdd] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<PartyRow | null>(null);
+  const [deleteBills, setDeleteBills] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [newAddress, setNewAddress] = useState("");
@@ -70,9 +74,22 @@ export default function JewelleryPartiesPage() {
     }
   };
 
+  const [partyPayments, setPartyPayments] = useState<any[]>([]);
+
   useEffect(() => {
     loadParties();
   }, []);
+
+  useEffect(() => {
+    if (!selected?.id) {
+      setPartyPayments([]);
+      return;
+    }
+    fetch(`/api/jewellery/payments?partyId=${encodeURIComponent(selected.id)}`)
+      .then((r) => (r.ok ? r.json() : { transactions: [] }))
+      .then((d) => setPartyPayments(Array.isArray(d?.transactions) ? d.transactions : []))
+      .catch(() => setPartyPayments([]));
+  }, [selected?.id]);
 
   const filtered = useMemo(() => {
     return parties.filter((p) => {
@@ -296,16 +313,30 @@ export default function JewelleryPartiesPage() {
                   <td className="py-2.5 pr-3 text-right font-bold text-rose-700">₹{p.cashBaki.toFixed(2)}</td>
                   <td className="py-2.5 pr-3 text-right font-black text-indigo-700">₹{Number((p as any).totalPendingValue || 0).toFixed(2)}</td>
                   <td className="py-2.5 text-right">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelected(p);
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold"
-                    >
-                      View 360°
-                    </button>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelected(p);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold"
+                      >
+                        View 360°
+                      </button>
+                      <button
+                        type="button"
+                        title="Delete Customer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteBills(false);
+                          setDeleteTarget(p);
+                        }}
+                        className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -522,6 +553,19 @@ export default function JewelleryPartiesPage() {
                 </div>
               ) : tab === "EXCHANGE" ? (
                 <div className="space-y-2">
+                  {partyPayments.map((p: any) => (
+                    <div key={p.id} className="border border-emerald-200 bg-emerald-50/40 rounded-xl p-3 flex justify-between items-center text-xs">
+                      <div>
+                        <div className="font-bold text-slate-900">
+                          Payment Received ({String(p.paymentMode || "CASH").replace("_", " ")})
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {new Date(p.createdAt).toLocaleString("en-IN")} • {p.transactionNumber || p.referenceNo || ""}
+                        </div>
+                      </div>
+                      <div className="font-black text-emerald-700">+₹{Number(p.amount || 0).toFixed(2)}</div>
+                    </div>
+                  ))}
                   {(selected.estimates || [])
                     .flatMap((e: any) =>
                       (e.exchangeItems || []).map((ex: any) => ({ ...ex, billNumber: e.billNumber, billDate: e.createdAt }))
@@ -542,6 +586,19 @@ export default function JewelleryPartiesPage() {
                 </div>
               ) : (
                 <div className="space-y-2">
+                  {partyPayments.map((p: any) => (
+                    <div key={p.id} className="border border-emerald-200 bg-emerald-50/40 rounded-xl p-3 flex justify-between items-center text-xs">
+                      <div>
+                        <div className="font-bold text-slate-900">
+                          Payment Received ({String(p.paymentMode || "CASH").replace("_", " ")})
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {new Date(p.createdAt).toLocaleString("en-IN")} • {p.transactionNumber || p.referenceNo || ""}
+                        </div>
+                      </div>
+                      <div className="font-black text-emerald-700">+₹{Number(p.amount || 0).toFixed(2)}</div>
+                    </div>
+                  ))}
                   {(selected.ledgerEntries || []).map((le: any) => {
                     const label =
                       le.transactionType === "ESTIMATE_DEBIT"
@@ -574,6 +631,93 @@ export default function JewelleryPartiesPage() {
           </div>
         </div>
       )}
+      {/* Delete Customer Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-slate-900">Delete Customer</h3>
+              <button type="button" onClick={() => setDeleteTarget(null)} className="p-1 rounded-lg hover:bg-slate-100">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+              <div className="font-black text-slate-900">{deleteTarget.name}</div>
+              <div className="text-slate-500">
+                Bills: <strong>{deleteTarget.totalBills}</strong> • Total Purchase: <strong>₹{deleteTarget.totalPurchases.toFixed(2)}</strong>
+              </div>
+              <div className="text-rose-700 font-bold">
+                Pending: ₹{Number((deleteTarget as any).totalPendingValue || 0).toFixed(2)}
+              </div>
+            </div>
+            <div className="space-y-2 text-xs">
+              <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+                <input
+                  type="radio"
+                  name="delMode"
+                  checked={!deleteBills}
+                  onChange={() => setDeleteBills(false)}
+                  className="mt-0.5"
+                />
+                <div>
+                  <div className="font-bold text-slate-900">Delete Only Customer</div>
+                  <div className="text-[11px] text-slate-500">Customer profile हटाएँ, पुराने bills और records सुरक्षित रहेंगे।</div>
+                </div>
+              </label>
+              <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-rose-200 bg-rose-50/40 cursor-pointer hover:bg-rose-50">
+                <input
+                  type="radio"
+                  name="delMode"
+                  checked={deleteBills}
+                  onChange={() => setDeleteBills(true)}
+                  className="mt-0.5"
+                />
+                <div>
+                  <div className="font-bold text-rose-700">Delete Customer + All Bills &amp; Ledger</div>
+                  <div className="text-[11px] text-rose-600">Customer के साथ उसके सभी bills और ledger history हमेशा के लिए delete हो जाएँगे।</div>
+                </div>
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={async () => {
+                  setDeleting(true);
+                  try {
+                    const res = await fetch("/api/jewellery/parties", {
+                      method: "DELETE",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ partyId: deleteTarget.id, deleteBills }),
+                    });
+                    const d = await res.json();
+                    if (!res.ok) throw new Error(d.error || "Failed to delete");
+                    toast.success(deleteBills ? "Customer & all bills deleted" : "Customer deleted");
+                    setDeleteTarget(null);
+                    if (selected?.id === deleteTarget.id) setSelected(null);
+                    loadData();
+                  } catch (err: any) {
+                    toast.error(err?.message || "Delete failed");
+                  } finally {
+                    setDeleting(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 disabled:opacity-60"
+              >
+                {deleting ? "Deleting..." : "Confirm Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <JewelleryBill360Modal bill={bill360Target} onClose={() => setBill360Target(null)} />
     </div>
   );

@@ -208,3 +208,41 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const clerkUserId = await requireClerkUserId();
+    if (!clerkUserId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const body = await req.json().catch(() => ({}));
+    const partyId = String(body.partyId || "").trim();
+    const deleteBills = Boolean(body.deleteBills);
+    if (!partyId) {
+      return NextResponse.json({ error: "partyId is required" }, { status: 400 });
+    }
+
+    const party = await prisma.party.findFirst({
+      where: { id: partyId, user: { clerkId: clerkUserId } },
+    });
+    if (!party) {
+      return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      if (deleteBills) {
+        await tx.jewelleryLedger.deleteMany({ where: { clerkUserId, partyId } });
+        await tx.jewelleryEstimate.deleteMany({ where: { clerkUserId, partyId } });
+      }
+      await tx.party.delete({ where: { id: partyId } });
+    });
+
+    return NextResponse.json({ success: true, deleteBills });
+  } catch (error: any) {
+    console.error("JEWELLERY_PARTIES_DELETE_ERROR:", error);
+    return NextResponse.json(
+      { error: error?.message || "Failed to delete customer" },
+      { status: 500 }
+    );
+  }
+}
