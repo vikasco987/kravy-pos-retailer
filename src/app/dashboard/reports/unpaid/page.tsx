@@ -34,7 +34,7 @@ export default async function UnpaidDuesReportPage() {
     }),
     prisma.jewelleryEstimate.findMany({
       where: {
-        userId: effectiveId,
+        clerkUserId: effectiveId,
         isFinalBill: true,
         remainingDue: { gt: 0 },
       },
@@ -51,7 +51,7 @@ export default async function UnpaidDuesReportPage() {
         createdAt: true,
       },
       orderBy: { createdAt: "desc" },
-    }),
+    }).catch(() => []),
   ]);
 
   const unpaidBills = [
