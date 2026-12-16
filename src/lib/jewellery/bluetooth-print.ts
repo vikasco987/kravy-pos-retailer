@@ -1,4 +1,4 @@
-import { ensurePrinterConnected, enqueuePrintTask } from "@/lib/web-bluetooth";
+import { enqueuePrintTask, sendRawBluetoothBytes } from "@/lib/web-bluetooth";
 import { loadJewelleryPrintSettings } from "@/lib/jewellery/print-settings";
 
 export interface JewelleryBtPrintPayload {
@@ -240,22 +240,7 @@ function buildJewelleryEscPos(data: JewelleryBtPrintPayload): Uint8Array {
 
 export async function printJewelleryBluetooth(payload: JewelleryBtPrintPayload): Promise<void> {
   return enqueuePrintTask(async () => {
-    const conn: any = await ensurePrinterConnected(false, "bill");
-    const char = conn?.characteristic || conn;
-    if (!char || (typeof char.writeValueWithoutResponse !== "function" && typeof char.writeValue !== "function")) {
-      throw new Error("Bluetooth printer characteristic not ready. Please reconnect.");
-    }
-
     const bytes = buildJewelleryEscPos(payload);
-    const CHUNK = 20;
-    for (let i = 0; i < bytes.length; i += CHUNK) {
-      const slice = bytes.slice(i, i + CHUNK);
-      if (char.writeValueWithoutResponse && char.properties?.writeWithoutResponse) {
-        await char.writeValueWithoutResponse(slice);
-      } else {
-        await char.writeValue(slice);
-      }
-      await new Promise((r) => setTimeout(r, 15));
-    }
+    await sendRawBluetoothBytes(bytes, "bill");
   });
 }
