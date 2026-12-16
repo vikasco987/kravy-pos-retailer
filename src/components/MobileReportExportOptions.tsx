@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   FileSpreadsheet
 } from "lucide-react";
+import { downloadFile, shareFileOrContent } from "@/lib/capacitor-files";
 import { toast } from "react-hot-toast";
 import { generateItemReportPDF, ItemReportExportRow } from "@/lib/pdf/item-report-pdf";
 
@@ -177,14 +178,7 @@ export default function MobileReportExportOptions({
     try {
       setLoadingAction("save-pdf");
       const blob = await getPdfBlob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = getSafeFileName("pdf");
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      await downloadFile(blob, getSafeFileName("pdf"), "application/pdf");
       toast.success("PDF saved to phone! 📱");
       setActiveSheet("none");
     } catch (err: any) {
@@ -206,21 +200,16 @@ export default function MobileReportExportOptions({
     try {
       setLoadingAction("share-excel");
       const blob = await getExcelBlob();
-      const file = new File([blob], getSafeFileName("xlsx"), { 
-        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" 
+      await shareFileOrContent({
+        title: "Item Reports Excel",
+        text: `Item Sales Excel Report (${dateRangeStr})`,
+        file: {
+          data: blob,
+          filename: getSafeFileName("xlsx"),
+          mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        },
       });
-
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          title: "Item Reports Excel",
-          text: `Item Sales Excel Report (${dateRangeStr})`,
-          files: [file],
-        });
-        toast.success("Excel shared successfully!");
-      } else {
-        handleExportExcel();
-        toast("Sharing not supported on this browser. Excel downloaded.", { icon: "📊" });
-      }
+      toast.success("Excel shared successfully!");
       setActiveSheet("none");
     } catch (err: any) {
       if (err.name !== "AbortError") {
@@ -236,14 +225,11 @@ export default function MobileReportExportOptions({
     try {
       setLoadingAction("export-excel");
       const blob = await getExcelBlob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = getSafeFileName("xlsx");
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      await downloadFile(
+        blob,
+        getSafeFileName("xlsx"),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
       toast.success("Excel file exported! 📊");
       setActiveSheet("none");
     } catch (err: any) {
