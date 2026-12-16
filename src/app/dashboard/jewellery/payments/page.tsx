@@ -311,7 +311,11 @@ export default function JewelleryPaymentsPage() {
           partyId={payTarget.partyId}
           customerName={payTarget.customerName || "Walk-in Customer"}
           customerPhone={payTarget.customerPhone}
-          billAmount={Number(payTarget.netPayableAmount || payTarget.finalAmount || 0)}
+          billAmount={Math.max(
+            Number(payTarget.netPayableAmount || 0),
+            Number(payTarget.finalAmount || 0),
+            Number(payTarget.totalMetalValue || 0) + Number(payTarget.totalLabour || 0)
+          )}
           alreadyPaid={Number(payTarget.paidAmount || 0)}
           title={`Receive Due – ${payTarget.billNumber}`}
           onSuccess={loadData}
