@@ -334,7 +334,7 @@ export async function GET(req: NextRequest) {
           customerName: true,
           remainingDue: true,
         },
-      }),
+      }).catch(() => []),
     ]);
 
     const dueByPhone = new Map<string, number>();
