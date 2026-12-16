@@ -3194,6 +3194,20 @@ export async function sendRawBluetoothBytes(bytes: Uint8Array, slot: PrinterSlot
     const ok = await ensurePrinterConnected(false, slot);
     if (!ok) throw new Error("Bluetooth printer is not connected.");
     const activeState = printerSlots[slot];
+
+    if (isCapacitor() && activeState?.capDevice?.deviceId && activeState?.capService && activeState?.capChar) {
+        const ble = await getCapacitorBle();
+        const BleClient = ble?.BleClient;
+        if (!BleClient) throw new Error("Capacitor BLE plugin not ready.");
+        const chunkSize = 180;
+        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+            const slice = bytes.slice(offset, offset + chunkSize);
+            const dataView = new DataView(slice.buffer, slice.byteOffset, slice.byteLength);
+            await BleClient.write(activeState.capDevice.deviceId, activeState.capService, activeState.capChar, dataView);
+        }
+        return;
+    }
+
     const targetChar = activeState?.char;
     if (!targetChar) throw new Error("Bluetooth printer characteristic not ready.");
 
