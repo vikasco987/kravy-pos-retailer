@@ -487,10 +487,9 @@ export default function JewelleryEstimatePage() {
 
   const attemptFinalBillPrint = async (estimateObj: any): Promise<{ status: "SUCCESS" | "FAILED" | "SKIPPED"; error?: string }> => {
     const savedPrintCfg = loadJewelleryPrintSettings();
+    const rawPaper = String(savedPrintCfg?.defaultPaperSize || (savedPrintCfg as any)?.paperWidth || "").toLowerCase();
     const btWidth =
-      savedPrintCfg?.defaultPaperSize === "80mm" ||
-      savedPrintCfg?.defaultPaperSize === "3inch" ||
-      paperSize === "80mm"
+      rawPaper.includes("80") || rawPaper.includes("3") || paperSize === "80mm"
         ? "80mm"
         : "58mm";
     if (!isPrinterConnected("bill")) {

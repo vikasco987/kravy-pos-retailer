@@ -172,14 +172,36 @@ export async function POST(req: Request) {
           const newDue = Math.max(0, Math.round((basePayable - newPaid) * 100) / 100);
           const paymentStatus = newDue <= 0.5 ? "PAID" : newPaid > 0 ? "PARTIAL" : "UNPAID";
 
+          const nextBakiCash = Math.max(
+            0,
+            Math.round((Number(est.bakiCash || 0) - Math.min(totalNewPayment, Number(est.bakiCash || 0))) * 100) / 100
+          );
+          const settleGoldWt = Math.max(0, Number(body.settleGoldWeight || 0));
+          const settleSilverWt = Math.max(0, Number(body.settleSilverWeight || 0));
+          const nextBakiGold =
+            settleGoldWt > 0
+              ? Math.max(0, Math.round((Number(est.bakiGold || 0) - settleGoldWt) * 1000) / 1000)
+              : body.settleMetal === true
+              ? 0
+              : Number(est.bakiGold || 0);
+          const nextBakiSilver =
+            settleSilverWt > 0
+              ? Math.max(0, Math.round((Number(est.bakiSilver || 0) - settleSilverWt) * 1000) / 1000)
+              : body.settleMetal === true
+              ? 0
+              : Number(est.bakiSilver || 0);
+
           updatedEstimate = await txClient.jewelleryEstimate.update({
             where: { id: est.id },
             data: {
               paidAmount: newPaid,
               remainingDue: newDue,
+              bakiCash: nextBakiCash,
+              bakiGold: nextBakiGold,
+              bakiSilver: nextBakiSilver,
               paymentStatus,
               isFinalBill: markAsFinalBill ? true : est.isFinalBill,
-              status: paymentStatus === "PAID" ? "SETTLED" : est.status,
+              status: paymentStatus === "PAID" && nextBakiGold <= 0.0001 && nextBakiSilver <= 0.0001 ? "SETTLED" : est.status,
             },
           });
 

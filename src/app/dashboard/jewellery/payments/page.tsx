@@ -57,7 +57,7 @@ export default function JewelleryPaymentsPage() {
   const dueBills = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (Array.isArray(estimates) ? estimates : [])
-      .filter((e: any) => Number(e.remainingDue || 0) > 0.5)
+      .filter((e: any) => Number(e.remainingDue || 0) > 0.5 || (e.isFinalBill && Number(e.bakiCash || 0) > 0.5))
       .filter((e: any) =>
         !q
           ? true
@@ -68,7 +68,7 @@ export default function JewelleryPaymentsPage() {
   }, [estimates, search]);
 
   const totalOutstanding = useMemo(
-    () => dueBills.reduce((s, e) => s + Number(e.remainingDue || 0), 0),
+    () => dueBills.reduce((s, e) => s + Math.max(Number(e.remainingDue || 0), e.isFinalBill ? Number(e.bakiCash || 0) : 0), 0),
     [dueBills]
   );
 
@@ -207,7 +207,15 @@ export default function JewelleryPaymentsPage() {
                   <div className="font-black text-sm text-slate-900">
                     {b.customerName || "Walk-in Customer"}
                     <span className="ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                      {b.paymentStatus || "UNPAID"}
+                      {labourDue <= 0.5 && (goldWt > 0.0001 || silverWt > 0.0001)
+                        ? "CASH SETTLED – METAL PENDING"
+                        : labourDue > 0.5 && (goldWt > 0.0001 || silverWt > 0.0001)
+                        ? "CASH & METAL PENDING"
+                        : labourDue > 0.5
+                        ? Number(b.paidAmount || 0) > 0
+                          ? "PARTIALLY PAID"
+                          : "CASH DUE"
+                        : "FULLY SETTLED"}
                     </span>
                   </div>
                   <div className="text-[11px] text-slate-500">
@@ -234,13 +242,26 @@ export default function JewelleryPaymentsPage() {
                     <div className="text-[10px] font-bold uppercase text-rose-600">Total Outstanding</div>
                     <div className="text-base font-black text-rose-700 tabular-nums">₹{totalDueDisp.toFixed(2)}</div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setPayTarget(b)}
-                    className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 flex items-center gap-1 shrink-0"
-                  >
-                    <IndianRupee size={13} /> Receive
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={labourDue <= 0.5}
+                      onClick={() => setPayTarget(b)}
+                      title={labourDue <= 0.5 ? "Cash already settled" : "Receive cash payment"}
+                      className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1"
+                    >
+                      <IndianRupee size={13} /> Receive
+                    </button>
+                    {(goldWt > 0.0001 || silverWt > 0.0001) && (
+                      <button
+                        type="button"
+                        onClick={() => setPayTarget(b)}
+                        className="px-3 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 whitespace-nowrap"
+                      >
+                        Settle Metal
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
               );

@@ -392,19 +392,25 @@ export default function JewelleryPrintTemplate({
           const totalOutstanding = goldHistVal + silverHistVal + adjBakiCash;
           return (
             <div className="border-t-2 border-black pt-1.5 space-y-0.5 text-[11px]">
-              <div className="text-[10px] font-black uppercase text-slate-700">Remaining Baki Breakdown</div>
-              <div className="flex justify-between">
-                <span>Gold Outstanding ({adjBakiGold.toFixed(3)}g):</span>
-                <strong>₹{goldHistVal.toFixed(2)}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Silver Outstanding ({adjBakiSilver.toFixed(3)}g):</span>
-                <strong>₹{silverHistVal.toFixed(2)}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Labour / Cash Outstanding:</span>
-                <strong>₹{adjBakiCash.toFixed(2)}</strong>
-              </div>
+              <div className="text-[10px] font-black uppercase text-slate-700">Outstanding Breakdown</div>
+              {(adjBakiGold > 0.0001 || goldHistVal > 0.01) && (
+                <div className="flex justify-between">
+                  <span>Gold Outstanding ({adjBakiGold.toFixed(3)}g):</span>
+                  <strong>₹{goldHistVal.toFixed(2)}</strong>
+                </div>
+              )}
+              {(adjBakiSilver > 0.0001 || silverHistVal > 0.01) && (
+                <div className="flex justify-between">
+                  <span>Silver Outstanding ({adjBakiSilver.toFixed(3)}g):</span>
+                  <strong>₹{silverHistVal.toFixed(2)}</strong>
+                </div>
+              )}
+              {adjBakiCash > 0.01 && (
+                <div className="flex justify-between">
+                  <span>Labour / Cash Outstanding:</span>
+                  <strong>₹{adjBakiCash.toFixed(2)}</strong>
+                </div>
+              )}
               <div className="flex justify-between border-t border-slate-300 pt-0.5 text-xs font-black">
                 <span>Total Outstanding Amount:</span>
                 <span>₹{totalOutstanding.toFixed(2)}</span>
@@ -437,19 +443,7 @@ export default function JewelleryPrintTemplate({
               <span>₹{Number(estimate.paidAmount || 0).toFixed(2)}</span>
             </div>
             <div className="flex justify-between font-black text-slate-900">
-              <span>
-                Current Invoice Due (
-                {(() => {
-                  const gross =
-                    estimate.items.reduce((s, it) => s + (it.metalAmount || 0), 0) +
-                    Number(estimate.totalLabour || 0);
-                  const paid = Math.max(0, Number(estimate.paidAmount || 0));
-                  const rem = Math.max(0, gross - paid);
-                  if (rem <= 0.5 && gross > 0) return "PAID";
-                  return paid > 0 ? "PARTIAL" : "UNPAID";
-                })()}
-                ):
-              </span>
+              <span>Balance Due:</span>
               <span>
                 ₹
                 {(() => {

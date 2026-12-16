@@ -96,6 +96,32 @@ export default function JewelleryLedgerPage() {
   // Modals
   const [activeModal, setActiveModal] = useState<ModalKind>(null);
   const [detailEntry, setDetailEntry] = useState<any | null>(null);
+  const [relatedInvoice, setRelatedInvoice] = useState<any | null>(null);
+  const [loadingInvoice, setLoadingInvoice] = useState(false);
+
+  useEffect(() => {
+    if (!detailEntry) {
+      setRelatedInvoice(null);
+      return;
+    }
+    const text = `${detailEntry.notes || ""} ${detailEntry.referenceNo || ""}`;
+    const match = text.match(/JWL\/[A-Za-z0-9-]+/);
+    if (!match) {
+      setRelatedInvoice(null);
+      return;
+    }
+    const billNo = match[0];
+    setLoadingInvoice(true);
+    fetch(`/api/jewellery/estimates?search=${encodeURIComponent(billNo)}&limit=5`)
+      .then((r) => r.json())
+      .then((d) => {
+        const list = Array.isArray(d?.estimates) ? d.estimates : Array.isArray(d) ? d : [];
+        const found = list.find((e: any) => e.billNumber === billNo) || list[0] || null;
+        setRelatedInvoice(found);
+      })
+      .catch(() => setRelatedInvoice(null))
+      .finally(() => setLoadingInvoice(false));
+  }, [detailEntry]);
 
   // Jama Form State
   const [jamaType, setJamaType] = useState<JamaSubType>("GOLD_JAMA");
@@ -1020,7 +1046,7 @@ export default function JewelleryLedgerPage() {
       {/* TRANSACTION DETAILS MODAL */}
       {detailEntry && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+          <div className="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-black text-slate-900">Transaction Details</h3>
               <button onClick={() => setDetailEntry(null)} className="p-1 rounded-lg hover:bg-slate-100">
@@ -1056,6 +1082,54 @@ export default function JewelleryLedgerPage() {
                 <div className="py-1">
                   <span className="text-slate-500 block mb-1">Notes</span>
                   <p className="p-2 rounded-lg bg-slate-50 text-slate-700">{detailEntry.notes}</p>
+                </div>
+              )}
+              {loadingInvoice && (
+                <div className="p-3 rounded-xl bg-slate-50 text-center text-slate-500 font-semibold">
+                  Loading related invoice details...
+                </div>
+              )}
+              {relatedInvoice && (
+                <div className="mt-2 p-3 rounded-xl border border-blue-200 bg-blue-50/40 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-black text-blue-900 text-xs">
+                      {relatedInvoice.isFinalBill ? "Final Invoice" : "Rough Estimate"}: {relatedInvoice.billNumber}
+                    </span>
+                    <span className="text-[11px] font-bold text-slate-500">
+                      {new Date(relatedInvoice.createdAt).toLocaleDateString("en-IN")}
+                    </span>
+                  </div>
+                  {Array.isArray(relatedInvoice.items) && relatedInvoice.items.length > 0 && (
+                    <div className="bg-white rounded-lg border border-slate-200 divide-y divide-slate-100">
+                      {relatedInvoice.items.map((it: any, idx: number) => (
+                        <div key={idx} className="p-2 flex items-center justify-between gap-2 text-[11px]">
+                          <div>
+                            <div className="font-bold text-slate-900">{it.itemName} ({it.metalType})</div>
+                            <div className="text-slate-500">
+                              Gross {Number(it.grossWeight || 0).toFixed(3)}g · Net {Number(it.netWeight || 0).toFixed(3)}g · Fine {Number(it.fineWeight || 0).toFixed(3)}g
+                            </div>
+                          </div>
+                          <div className="text-right font-black text-slate-900">
+                            ₹{Number(it.totalAmount || 0).toFixed(2)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-3 gap-2 pt-1 text-[11px]">
+                    <div className="bg-white p-2 rounded-lg border border-slate-200">
+                      <div className="text-slate-500">Net Payable</div>
+                      <div className="font-black text-slate-900">₹{Number(relatedInvoice.netPayableAmount || 0).toFixed(2)}</div>
+                    </div>
+                    <div className="bg-white p-2 rounded-lg border border-slate-200">
+                      <div className="text-slate-500">Paid</div>
+                      <div className="font-black text-emerald-600">₹{Number(relatedInvoice.paidAmount || 0).toFixed(2)}</div>
+                    </div>
+                    <div className="bg-white p-2 rounded-lg border border-slate-200">
+                      <div className="text-slate-500">Due</div>
+                      <div className="font-black text-rose-600">₹{Number(relatedInvoice.remainingDue || 0).toFixed(2)}</div>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

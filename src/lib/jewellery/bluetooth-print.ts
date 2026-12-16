@@ -194,11 +194,17 @@ function buildJewelleryEscPos(data: JewelleryBtPrintPayload): Uint8Array {
 
     pushText(dsep);
     pushBytes(ESC, 0x45, 1);
-    pushText("REMAINING BAKI BREAKDOWN");
+    pushText("OUTSTANDING BREAKDOWN");
     pushBytes(ESC, 0x45, 0);
-    pushText(padLine(`Gold Outst. (${data.bakiGold.toFixed(3)}g):`, `Rs.${goldBakiVal.toFixed(2)}`, width));
-    pushText(padLine(`Silver Outst. (${data.bakiSilver.toFixed(3)}g):`, `Rs.${silverBakiVal.toFixed(2)}`, width));
-    pushText(padLine("Labour/Cash Outst.:", `Rs.${data.bakiCash.toFixed(2)}`, width));
+    if (data.bakiGold > 0.0001 || goldBakiVal > 0.01) {
+      pushText(padLine(`Gold Outst. (${data.bakiGold.toFixed(3)}g):`, `Rs.${goldBakiVal.toFixed(2)}`, width));
+    }
+    if (data.bakiSilver > 0.0001 || silverBakiVal > 0.01) {
+      pushText(padLine(`Silver Outst. (${data.bakiSilver.toFixed(3)}g):`, `Rs.${silverBakiVal.toFixed(2)}`, width));
+    }
+    if (data.bakiCash > 0.01) {
+      pushText(padLine("Labour/Cash Outst.:", `Rs.${data.bakiCash.toFixed(2)}`, width));
+    }
     pushBytes(ESC, 0x45, 1);
     pushText(padLine("Total Outstanding:", `Rs.${totalOutstanding.toFixed(2)}`, width));
     pushBytes(ESC, 0x45, 0);
@@ -210,11 +216,10 @@ function buildJewelleryEscPos(data: JewelleryBtPrintPayload): Uint8Array {
     const totalOut = data.bakiGold * goldPerG + data.bakiSilver * silverPerG + data.bakiCash;
     const paidAmt = data.paidAmount || 0;
     const dueAmt = data.remainingDue && data.remainingDue > 0 ? data.remainingDue : Math.max(0, totalOut - paidAmt);
-    const statusLabel = data.paymentStatus || (dueAmt > 0 ? "UNPAID" : "PAID");
     pushText(sep);
     pushText(padLine("Paid Amount:", `Rs.${paidAmt.toFixed(2)}`, width));
     pushBytes(ESC, 0x45, 1);
-    pushText(padLine(`Current Invoice Due (${statusLabel}):`, `Rs.${dueAmt.toFixed(2)}`, width));
+    pushText(padLine("Balance Due:", `Rs.${dueAmt.toFixed(2)}`, width));
     pushBytes(ESC, 0x45, 0);
   }
 

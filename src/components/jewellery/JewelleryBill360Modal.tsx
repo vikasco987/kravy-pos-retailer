@@ -25,11 +25,18 @@ export default function JewelleryBill360Modal({ bill, onClose }: JewelleryBill36
 
   if (!bill || typeof document === "undefined") return null;
 
-  const total = Number(bill.netPayableAmount || bill.finalAmount || bill.bakiCash || 0);
+  const itemsMetal = (bill.items || []).reduce((s: number, it: any) => s + Number(it.metalAmount || 0), 0);
+  const itemsLabour = (bill.items || []).reduce((s: number, it: any) => s + Number(it.labourAmount || 0), 0);
+  const total = Math.max(
+    Number(bill.netPayableAmount || 0),
+    Number(bill.finalAmount || 0),
+    Number(bill.totalMetalValue || 0) + Number(bill.totalLabour || 0),
+    itemsMetal + itemsLabour
+  );
   const paid = Number(bill.paidAmount || 0);
-  const due = Number(bill.remainingDue ?? Math.max(0, total - paid));
-  const status = bill.paymentStatus || (due <= 0.5 ? "PAID" : paid > 0 ? "PARTIAL" : "UNPAID");
-  const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : status === "PAID" ? 100 : 0;
+  const due = Math.max(0, total - paid);
+  const status = due <= 0.5 ? "PAID" : paid > 0 ? "PARTIAL" : "UNPAID";
+  const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 1000) / 10) : status === "PAID" ? 100 : 0;
 
   // Build chronological running balance
   let runningDue = total;
@@ -69,6 +76,17 @@ export default function JewelleryBill360Modal({ bill, onClose }: JewelleryBill36
             <p className="text-xs text-slate-500 mt-0.5">
               Created: {new Date(bill.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} • {new Date(bill.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })} • Customer: {bill.customerName || "Walk-in"}
             </p>
+            {(Number(bill.goldRate || 0) > 0 || Number(bill.silverRate || 0) > 0) && (
+              <p className="text-[11px] font-bold text-amber-800 mt-1">
+                Historical Rate Snapshot:
+                {Number(bill.goldRate || 0) > 0 && (bill.items || []).some((it: any) => it.metalType === "GOLD")
+                  ? ` Gold ₹${Number(bill.goldRate).toLocaleString("en-IN")}`
+                  : ""}
+                {Number(bill.silverRate || 0) > 0 && (bill.items || []).some((it: any) => it.metalType === "SILVER")
+                  ? ` Silver ₹${Number(bill.silverRate).toLocaleString("en-IN")}`
+                  : ""}
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <button

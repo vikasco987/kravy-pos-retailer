@@ -196,18 +196,20 @@ export default function JewelleryPartiesPage() {
         <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5">
           <div className="text-[10px] font-bold uppercase text-amber-800">Gold Baki</div>
           <div className="text-xl font-black text-slate-900 mt-1">{(summary.totalGoldBaki || 0).toFixed(3)} g</div>
+          <div className="text-[11px] font-bold text-amber-800 mt-0.5">₹{(summary.totalGoldPendingValue || 0).toFixed(2)}</div>
         </div>
         <div className="bg-slate-100 border border-slate-200 rounded-2xl p-3.5">
           <div className="text-[10px] font-bold uppercase text-slate-600">Silver Baki</div>
           <div className="text-xl font-black text-slate-900 mt-1">{(summary.totalSilverBaki || 0).toFixed(3)} g</div>
+          <div className="text-[11px] font-bold text-slate-600 mt-0.5">₹{(summary.totalSilverPendingValue || 0).toFixed(2)}</div>
         </div>
         <div className="bg-rose-50/60 border border-rose-200 rounded-2xl p-3.5">
           <div className="text-[10px] font-bold uppercase text-rose-700">Cash Baki</div>
           <div className="text-xl font-black text-rose-700 mt-1">₹{(summary.totalCashBaki || 0).toFixed(2)}</div>
         </div>
-        <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5">
-          <div className="text-[10px] font-bold uppercase text-emerald-800">Exchange Credit</div>
-          <div className="text-xl font-black text-emerald-700 mt-1">₹{(summary.totalExchangeCredit || 0).toFixed(2)}</div>
+        <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3.5">
+          <div className="text-[10px] font-bold uppercase text-indigo-800">Total Pending</div>
+          <div className="text-xl font-black text-indigo-700 mt-1">₹{(summary.totalPendingAmount || 0).toFixed(2)}</div>
         </div>
       </div>
 
@@ -264,6 +266,7 @@ export default function JewelleryPartiesPage() {
                 <th className="py-2.5 pr-3 text-right">Gold Baki</th>
                 <th className="py-2.5 pr-3 text-right">Silver Baki</th>
                 <th className="py-2.5 pr-3 text-right">Cash Baki</th>
+                <th className="py-2.5 pr-3 text-right">Total Pending</th>
                 <th className="py-2.5 text-right">Actions</th>
               </tr>
             </thead>
@@ -278,9 +281,20 @@ export default function JewelleryPartiesPage() {
                   <td className="py-2.5 pr-3 text-slate-500">{p.phone || "-"}</td>
                   <td className="py-2.5 pr-3 text-right">{p.totalBills}</td>
                   <td className="py-2.5 pr-3 text-right font-bold">₹{p.totalPurchases.toFixed(2)}</td>
-                  <td className="py-2.5 pr-3 text-right font-bold text-amber-700">{p.goldBaki.toFixed(3)} g</td>
-                  <td className="py-2.5 pr-3 text-right font-bold text-slate-700">{p.silverBaki.toFixed(3)} g</td>
+                  <td className="py-2.5 pr-3 text-right font-bold text-amber-700">
+                    <div>{Math.abs(p.goldBaki) < 0.001 ? "—" : `${p.goldBaki.toFixed(3)} g`}</div>
+                    {Number((p as any).goldPendingValue || 0) > 0 && (
+                      <div className="text-[10px] text-amber-600">₹{Number((p as any).goldPendingValue).toFixed(2)}</div>
+                    )}
+                  </td>
+                  <td className="py-2.5 pr-3 text-right font-bold text-slate-700">
+                    <div>{Math.abs(p.silverBaki) < 0.001 ? "—" : `${p.silverBaki.toFixed(3)} g`}</div>
+                    {Number((p as any).silverPendingValue || 0) > 0 && (
+                      <div className="text-[10px] text-slate-500">₹{Number((p as any).silverPendingValue).toFixed(2)}</div>
+                    )}
+                  </td>
                   <td className="py-2.5 pr-3 text-right font-bold text-rose-700">₹{p.cashBaki.toFixed(2)}</td>
+                  <td className="py-2.5 pr-3 text-right font-black text-indigo-700">₹{Number((p as any).totalPendingValue || 0).toFixed(2)}</td>
                   <td className="py-2.5 text-right">
                     <button
                       type="button"
@@ -427,10 +441,17 @@ export default function JewelleryPartiesPage() {
               ) : tab === "BILLS" ? (
                 <div className="space-y-2.5">
                   {(selected.estimates || []).map((est: any) => {
-                    const total = Number(est.netPayableAmount || est.finalAmount || est.bakiCash || 0);
+                    const itemsMetal = (est.items || []).reduce((s: number, it: any) => s + Number(it.metalAmount || 0), 0);
+                    const itemsLabour = (est.items || []).reduce((s: number, it: any) => s + Number(it.labourAmount || 0), 0);
+                    const total = Math.max(
+                      Number(est.netPayableAmount || 0),
+                      Number(est.finalAmount || 0),
+                      Number(est.totalMetalValue || 0) + Number(est.totalLabour || 0),
+                      itemsMetal + itemsLabour
+                    );
                     const paid = Number(est.paidAmount || 0);
-                    const due = Number(est.remainingDue ?? Math.max(0, total - paid));
-                    const status = est.paymentStatus || (due <= 0.5 ? "PAID" : paid > 0 ? "PARTIAL" : "UNPAID");
+                    const due = Math.max(0, total - paid);
+                    const status = due <= 0.5 ? "PAID" : paid > 0 ? "PARTIAL" : "UNPAID";
                     const isOpen = expandedBillId === est.id;
                     const badgeCls =
                       status === "PAID"

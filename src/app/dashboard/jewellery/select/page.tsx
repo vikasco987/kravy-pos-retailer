@@ -112,11 +112,15 @@ export default function JewellerySelectPage() {
     [selectedItems]
   );
 
+  const [navigating, setNavigating] = useState(false);
+
   const handleNext = () => {
+    if (navigating) return;
     if (selectedItems.length === 0) {
       toast.error("Please select at least one Jewellery item");
       return;
     }
+    setNavigating(true);
     sessionStorage.setItem("jewellery_selected_items", JSON.stringify(selectedItems));
     router.push("/dashboard/jewellery");
   };
@@ -339,17 +343,17 @@ export default function JewellerySelectPage() {
       </div>
 
       {/* Floating Bottom Cart Summary & Next Button */}
-      <div className="fixed bottom-16 md:bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-4 py-3 shadow-2xl z-30 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+      <div className="sticky bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 md:px-6 py-2.5 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] z-30 flex items-center justify-between gap-2 md:gap-4">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <div className="hidden sm:flex w-9 h-9 rounded-xl bg-amber-100 text-amber-700 items-center justify-center shrink-0">
             <ShoppingBag size={18} />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-black text-slate-900 whitespace-nowrap">
+            <div className="text-xs font-black text-slate-900 truncate">
               {selectedItems.length} {selectedItems.length === 1 ? "Item" : "Items"} ({totalSelectedQty} Qty)
             </div>
-            <div className="text-[11px] text-slate-500 truncate max-w-md">
-              {selectedItems.map((i) => i.itemName).join(", ") || "Tap items above to select"}
+            <div className="text-[10px] sm:text-[11px] text-slate-500 truncate max-w-[140px] sm:max-w-md">
+              {selectedItems.map((i) => i.itemName).join(", ") || "Tap items above"}
             </div>
           </div>
           {selectedItems.length > 0 && (
@@ -384,15 +388,16 @@ export default function JewellerySelectPage() {
           </button>
           <button
             type="button"
+            disabled={navigating}
             onClick={() => {
               if (selectedParty) {
                 sessionStorage.setItem("kravy_jewellery_selected_party", JSON.stringify(selectedParty));
               }
               handleNext();
             }}
-            className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black flex items-center gap-2 shadow-lg shrink-0"
+            className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-black flex items-center gap-2 shadow-lg shrink-0"
           >
-            <span>Next</span>
+            <span>{navigating ? "Opening..." : "Next"}</span>
             <ArrowRight size={15} />
           </button>
         </div>
