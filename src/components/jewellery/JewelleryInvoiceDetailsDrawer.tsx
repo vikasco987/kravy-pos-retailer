@@ -9,6 +9,7 @@ import {
   Eye,
   Download,
   Printer,
+  Bluetooth,
   Edit3,
   History,
   Clock,
@@ -18,6 +19,8 @@ import {
 } from "lucide-react";
 import JewelleryPrintTemplate from "./JewelleryPrintTemplate";
 import { generateJewelleryA4Pdf } from "@/lib/jewellery/pdf-generator";
+import { printJewelleryBluetooth } from "@/lib/jewellery/bluetooth-print";
+import { ensurePrinterConnected, isPrinterConnected } from "@/lib/web-bluetooth";
 
 type DrawerTab = "OVERVIEW" | "ITEMS" | "EXCHANGE" | "EDIT_HISTORY" | "TIMELINE";
 
@@ -222,6 +225,58 @@ export default function JewelleryInvoiceDetailsDrawer({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
           >
             <Printer className="w-3.5 h-3.5" /> Print 3 Inch
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                if (!isPrinterConnected("bill")) {
+                  const ok = await ensurePrinterConnected(true, "bill");
+                  if (!ok) return;
+                }
+                await printJewelleryBluetooth({
+                  shopName: shopName || "Jewellery Store",
+                  shopAddress: shopAddress || "",
+                  shopPhone: shopPhone || "",
+                  paperWidth: "80mm",
+                  isFinalBill: Boolean(estimate.isFinalBill),
+                  billNumber: estimate.billNumber,
+                  createdAt: estimate.createdAt,
+                  customerName: estimate.customerName || "Walk-in Customer",
+                  customerPhone: estimate.customerPhone,
+                  goldRate: Number(estimate.goldRate || 0),
+                  goldRateUnit: estimate.goldRateUnit || "PER_10G",
+                  silverRate: Number(estimate.silverRate || 0),
+                  silverRateUnit: estimate.silverRateUnit || "PER_KG",
+                  totalGoldFine: Number(estimate.totalGoldFine || 0),
+                  totalSilverFine: Number(estimate.totalSilverFine || 0),
+                  totalMetalValue: Number(estimate.totalMetalValue || 0),
+                  totalLabour: Number(estimate.totalLabour || 0),
+                  grossTotal: Number(estimate.grossTotal || estimate.finalAmount || 0),
+                  totalExchangeValue: Number(estimate.totalExchangeValue || 0),
+                  netPayableAmount: Number(estimate.netPayableAmount || estimate.finalAmount || 0),
+                  items: estimate.items || [],
+                  oldGoldBalance: Number(estimate.oldGoldBalance || 0),
+                  oldSilverBalance: Number(estimate.oldSilverBalance || 0),
+                  oldCashBalance: Number(estimate.oldCashBalance || 0),
+                  jamaGoldWeight: Number(estimate.jamaGoldWeight || 0),
+                  jamaSilverWeight: Number(estimate.jamaSilverWeight || 0),
+                  cashJama: Number(estimate.cashJama || 0),
+                  bakiGold: Number(estimate.bakiGold || 0),
+                  bakiSilver: Number(estimate.bakiSilver || 0),
+                  bakiCash: Number(estimate.bakiCash || 0),
+                  paidAmount: Number(estimate.paidAmount || 0),
+                  remainingDue: Number(estimate.remainingDue || 0),
+                  paymentStatus: estimate.paymentStatus,
+                });
+                toast.success("3-Inch Bluetooth bill printed!");
+              } catch (err: any) {
+                toast.error(err?.message || "Bluetooth print failed");
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
+          >
+            <Bluetooth className="w-3.5 h-3.5" /> Print 3 Inch (BT)
           </button>
           {estimate.status !== "CANCELLED" && (
             <>
