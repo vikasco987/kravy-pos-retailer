@@ -3195,7 +3195,7 @@ export async function sendRawBluetoothBytes(bytes: Uint8Array, slot: PrinterSlot
     if (!ok) throw new Error("Bluetooth printer is not connected.");
     const activeState = printerSlots[slot];
 
-    if (isCapacitor() && activeState?.capDevice?.deviceId && activeState?.capService && activeState?.capChar) {
+    if (activeState?.capDevice?.deviceId && activeState?.capService && activeState?.capChar) {
         const ble = await getCapacitorBle();
         const BleClient = ble?.BleClient;
         if (!BleClient) throw new Error("Capacitor BLE plugin not ready.");
