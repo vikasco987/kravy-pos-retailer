@@ -222,7 +222,8 @@ function buildTsplCommands(item: LabelProductInput, cfg: LabelPrintConfig): Uint
         const barH = Math.max(72, Math.round(el.hMm * 8));
         const val = el.customValue?.trim() ? el.customValue.trim().replace(/"/g, "") : code;
         const availDots = Math.max(80, labelDots - 32);
-        const modules = val.length * 11 + 35;
+        const isNumeric = /^\d+$/.test(val);
+        const modules = (isNumeric ? Math.ceil(val.length / 2) : val.length) * 11 + 35;
         const dynNarrow =
           cfg.barcodeScale && cfg.barcodeScale >= 1
             ? Math.min(5, cfg.barcodeScale)
@@ -342,7 +343,8 @@ function appendTsplItemAtOrigin(
         const barH = Math.max(72, Math.round(el.hMm * 8));
         const val = el.customValue?.trim() ? el.customValue.trim().replace(/"/g, "") : code;
         const availDots = Math.max(80, labelDots - 32);
-        const modules = val.length * 11 + 35;
+        const isNumeric = /^\d+$/.test(val);
+        const modules = (isNumeric ? Math.ceil(val.length / 2) : val.length) * 11 + 35;
         const dynNarrow =
           cfg.barcodeScale && cfg.barcodeScale >= 1
             ? Math.min(5, cfg.barcodeScale)

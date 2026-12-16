@@ -158,6 +158,24 @@ export default function JewellerySelectPage() {
             placeholder="Search Ring, Chain, Payal..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && search.trim()) {
+                e.preventDefault();
+                const clean = search.trim().toLowerCase();
+                const match = items.find(
+                  (it: any) =>
+                    (it.barcode && String(it.barcode).toLowerCase() === clean) ||
+                    (it.sku && String(it.sku).toLowerCase() === clean)
+                );
+                if (!match) {
+                  toast.error(`Item not found for barcode: ${search.trim()}`);
+                  return;
+                }
+                setSelectedIds((prev) => [...prev, match.id]);
+                toast.success(`Added ${match.itemName} (${search.trim()})`);
+                setSearch("");
+              }
+            }}
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:bg-white outline-none"
           />
         </div>
