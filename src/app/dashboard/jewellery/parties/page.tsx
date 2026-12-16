@@ -553,19 +553,6 @@ export default function JewelleryPartiesPage() {
                 </div>
               ) : tab === "EXCHANGE" ? (
                 <div className="space-y-2">
-                  {partyPayments.map((p: any) => (
-                    <div key={p.id} className="border border-emerald-200 bg-emerald-50/40 rounded-xl p-3 flex justify-between items-center text-xs">
-                      <div>
-                        <div className="font-bold text-slate-900">
-                          Payment Received ({String(p.paymentMode || "CASH").replace("_", " ")})
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {new Date(p.createdAt).toLocaleString("en-IN")} • {p.transactionNumber || p.referenceNo || ""}
-                        </div>
-                      </div>
-                      <div className="font-black text-emerald-700">+₹{Number(p.amount || 0).toFixed(2)}</div>
-                    </div>
-                  ))}
                   {(selected.estimates || [])
                     .flatMap((e: any) =>
                       (e.exchangeItems || []).map((ex: any) => ({ ...ex, billNumber: e.billNumber, billDate: e.createdAt }))
