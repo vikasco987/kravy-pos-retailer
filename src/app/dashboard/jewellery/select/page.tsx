@@ -4,6 +4,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Gem, Check, ArrowRight, ShoppingBag, X, UserPlus } from "lucide-react";
 import { toast } from "sonner";
+import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 
 export default function JewellerySelectPage() {
   const router = useRouter();
@@ -113,6 +114,22 @@ export default function JewellerySelectPage() {
   );
 
   const [navigating, setNavigating] = useState(false);
+
+  useBarcodeScanner((code) => {
+    const clean = code.trim().toLowerCase();
+    if (!clean) return;
+    const match = items.find(
+      (it: any) =>
+        (it.barcode && String(it.barcode).toLowerCase() === clean) ||
+        (it.sku && String(it.sku).toLowerCase() === clean)
+    );
+    if (!match) {
+      toast.error(`Item not found for barcode: ${code}`);
+      return;
+    }
+    setSelectedIds((prev) => [...prev, match.id]);
+    toast.success(`Added ${match.itemName} (${code})`);
+  });
 
   const handleNext = () => {
     if (navigating) return;

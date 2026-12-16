@@ -350,6 +350,21 @@ export default function BluetoothLabelPrintPage() {
               </select>
             </div>
             <div>
+              <label className="text-[10px] font-bold text-slate-500 block mb-1">Barcode Size</label>
+              <select
+                value={cfg.barcodeScale || 0}
+                onChange={(e) => updateCfg({ barcodeScale: Number(e.target.value) || 0 })}
+                className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold"
+              >
+                <option value={0}>Auto</option>
+                <option value={1}>1 (Extra Small)</option>
+                <option value={2}>2 (Small)</option>
+                <option value={3}>3 (Medium)</option>
+                <option value={4}>4 (Large)</option>
+                <option value={5}>5 (Extra Large)</option>
+              </select>
+            </div>
+            <div>
               <label className="text-[10px] font-bold text-slate-500 block mb-1">X Offset (mm)</label>
               <input
                 type="number"
@@ -528,14 +543,15 @@ export default function BluetoothLabelPrintPage() {
                           setSelectedElId(el.id);
                         }}
                         style={{
-                          left: `${el.xMm * pxPerMm}px`,
+                          left: el.type === "QR" ? `${el.xMm * pxPerMm}px` : "6px",
+                          right: el.type === "QR" ? undefined : "6px",
                           top: `${el.yMm * pxPerMm}px`,
-                          width: `${el.wMm * pxPerMm}px`,
+                          width: el.type === "QR" ? `${el.wMm * pxPerMm}px` : undefined,
                           height: `${el.hMm * pxPerMm}px`,
                           fontSize: `${Math.max(8, el.fontSize * 5.5 * zoom)}px`,
-                          textAlign: el.align,
+                          textAlign: el.type === "QR" ? el.align : "center",
                         }}
-                        className={`absolute cursor-pointer px-1 flex items-center font-mono leading-tight ${
+                        className={`absolute cursor-pointer px-1 flex items-center justify-center font-mono leading-tight ${
                           el.bold ? "font-black" : "font-semibold"
                         } ${isSel ? "ring-1 ring-blue-600 bg-blue-50/40" : "hover:ring-1 hover:ring-slate-300"}`}
                       >

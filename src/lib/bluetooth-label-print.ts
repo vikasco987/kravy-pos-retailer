@@ -40,6 +40,7 @@ export interface LabelPrintConfig {
   marginLeftMm?: number;
   marginTopMm?: number;
   columns?: number;
+  barcodeScale?: number;
   position: LabelPosition;
   offsetXMm: number;
   offsetYMm: number;
@@ -190,7 +191,7 @@ function buildTsplCommands(item: LabelProductInput, cfg: LabelPrintConfig): Uint
   if (cfg.elements && cfg.elements.length > 0) {
     const effectiveW = Math.min(cfg.widthMm, cfg.rollWidthMm || 50.8);
     const mul = effectiveW >= 90 ? 2 : 1;
-    let minNextY = originY;
+    let minNextY = originY + 24;
     const sorted = [...cfg.elements].sort((a, b) => a.yMm - b.yMm);
     for (const el of sorted) {
       if (!el.visible) continue;
@@ -218,11 +219,14 @@ function buildTsplCommands(item: LabelProductInput, cfg: LabelPrintConfig): Uint
         lines.push(`TEXT ${centerX(txt)},${ey},"${font}",0,${mul},${mul},"${txt}"`);
         minNextY = ey + 32 * mul + 10;
       } else if (el.type === "BARCODE") {
-        const barH = Math.max(64, Math.round(el.hMm * 7));
+        const barH = Math.max(72, Math.round(el.hMm * 8));
         const val = el.customValue?.trim() ? el.customValue.trim().replace(/"/g, "") : code;
-        const availDots = Math.max(80, labelDots - 40); // 20 dots (2.5mm) quiet zone on each side
+        const availDots = Math.max(80, labelDots - 32);
         const modules = val.length * 11 + 35;
-        const dynNarrow = Math.max(2, Math.min(cfg.widthMm >= 90 ? 3 : 2, Math.floor(availDots / modules)));
+        const dynNarrow =
+          cfg.barcodeScale && cfg.barcodeScale >= 1
+            ? Math.min(5, cfg.barcodeScale)
+            : Math.max(2, Math.min(4, Math.floor(availDots / modules)));
         const barcodeDots = modules * dynNarrow;
         const bcX = originX + Math.max(20, Math.round((labelDots - barcodeDots) / 2));
         lines.push(`BARCODE ${bcX},${ey},"128",${barH},0,0,${dynNarrow},${dynNarrow},"${val}"`);
@@ -307,7 +311,7 @@ function appendTsplItemAtOrigin(
   if (cfg.elements && cfg.elements.length > 0) {
     const effectiveW = Math.min(cfg.widthMm, cfg.rollWidthMm || 50.8);
     const mul = effectiveW >= 90 ? 2 : 1;
-    let minNextY = originY;
+    let minNextY = originY + 24;
     const sorted = [...cfg.elements].sort((a, b) => a.yMm - b.yMm);
     for (const el of sorted) {
       if (!el.visible) continue;
@@ -335,11 +339,14 @@ function appendTsplItemAtOrigin(
         lines.push(`TEXT ${centerX(txt)},${ey},"${font}",0,${mul},${mul},"${txt}"`);
         minNextY = ey + 32 * mul + 10;
       } else if (el.type === "BARCODE") {
-        const barH = Math.max(64, Math.round(el.hMm * 7));
+        const barH = Math.max(72, Math.round(el.hMm * 8));
         const val = el.customValue?.trim() ? el.customValue.trim().replace(/"/g, "") : code;
-        const availDots = Math.max(80, labelDots - 40); // 20 dots (2.5mm) quiet zone on each side
+        const availDots = Math.max(80, labelDots - 32);
         const modules = val.length * 11 + 35;
-        const dynNarrow = Math.max(2, Math.min(cfg.widthMm >= 90 ? 3 : 2, Math.floor(availDots / modules)));
+        const dynNarrow =
+          cfg.barcodeScale && cfg.barcodeScale >= 1
+            ? Math.min(5, cfg.barcodeScale)
+            : Math.max(2, Math.min(4, Math.floor(availDots / modules)));
         const barcodeDots = modules * dynNarrow;
         const bcX = originX + Math.max(20, Math.round((labelDots - barcodeDots) / 2));
         lines.push(`BARCODE ${bcX},${ey},"128",${barH},0,0,${dynNarrow},${dynNarrow},"${val}"`);
