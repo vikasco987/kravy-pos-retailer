@@ -15,6 +15,7 @@ import { loadJewelleryTaxSettings, calculateJewelleryGst } from "@/lib/jewellery
 import { loadCustomerFormSettings, saveCustomerFormSettings, JewelleryCustomerFormSettings } from "@/lib/jewellery/customer-form-settings";
 import { parseGstinDetails, INDIAN_STATE_CODES } from "@/lib/jewellery/gstin-utils";
 import { toast } from "sonner";
+import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { generateJewelleryA4Pdf } from "@/lib/jewellery/pdf-generator";
 import {
   calculateJewelleryItem,
@@ -752,6 +753,10 @@ export default function JewelleryEstimatePage() {
       toast.error("Failed to lookup barcode");
     }
   };
+
+  useBarcodeScanner((code) => {
+    handleBarcodeScan(code);
+  });
 
   const handleConnectBluetooth = async () => {
     setBtConnecting(true);
