@@ -185,7 +185,7 @@ function buildJewelleryEscPos(data: JewelleryBtPrintPayload): Uint8Array {
     pushText(`Cash Jama: Rs.${data.cashJama.toFixed(2)}`);
   }
 
-  if (cfg.showRemainingBaki) {
+  if (cfg.showRemainingBaki !== false) {
     const goldPerG = data.goldRateUnit === "PER_10G" ? data.goldRate / 10 : data.goldRate;
     const silverPerG = data.silverRateUnit === "PER_KG" ? data.silverRate / 1000 : data.silverRate;
     const goldBakiVal = data.bakiGold * goldPerG;
@@ -210,7 +210,7 @@ function buildJewelleryEscPos(data: JewelleryBtPrintPayload): Uint8Array {
     pushBytes(ESC, 0x45, 0);
   }
 
-  if (cfg.showPaymentDetails) {
+  if (cfg.showPaymentDetails !== false) {
     const goldPerG = data.goldRateUnit === "PER_10G" ? data.goldRate / 10 : data.goldRate;
     const silverPerG = data.silverRateUnit === "PER_KG" ? data.silverRate / 1000 : data.silverRate;
     const totalOut = data.bakiGold * goldPerG + data.bakiSilver * silverPerG + data.bakiCash;
